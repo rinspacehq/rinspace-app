@@ -2,17 +2,24 @@ import 'react-native-url-polyfill/auto';
 
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, Button, Linking, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { Alert, BackHandler, Button, Linking, Platform, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
-import { navigationTarget, startUrl } from './src/navigation';
+import { AccountDrawer } from './src/AccountDrawer';
+import type { DrawerAction } from './src/AccountDrawer';
+import { accountDrawerScript, accountFromMessage } from './src/accountDrawerBridge';
+import type { DrawerAccount } from './src/accountDrawerBridge';
+import { navigationTarget, siteOrigin, startUrl } from './src/navigation';
+
+const drawerScript = accountDrawerScript(Platform.OS === 'ios');
 
 function RinspaceSite() {
   const web = useRef<WebView<unknown>>(null);
   const canGoBack = useRef(false);
   const [source, setSource] = useState(startUrl);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [account, setAccount] = useState<DrawerAccount | null>(null);
   const dark = useColorScheme() === 'dark';
   const theme = dark ? styles.dark : styles.light;
 
@@ -29,6 +36,16 @@ function RinspaceSite() {
     void Linking.openURL(url).catch(() => Alert.alert('无法打开链接'));
   }
 
+  function finishAccountDrawer(action: DrawerAction) {
+    setAccount(null);
+    if (action.type === 'navigate') {
+      web.current?.injectJavaScript(`if (location.origin === ${JSON.stringify(siteOrigin)}) location.assign(${JSON.stringify(action.path)}); true;`);
+      return;
+    }
+    const method = action.type === 'web-menu' ? 'openWebMenu' : 'focusTrigger';
+    web.current?.injectJavaScript(`window.rinspaceAppAccountDrawer?.${method}(); true;`);
+  }
+
   return (
     <SafeAreaView style={[styles.screen, theme]}>
       <StatusBar style={dark ? 'light' : 'dark'} />
@@ -39,8 +56,15 @@ function RinspaceSite() {
         mixedContentMode="never"
         allowFileAccess={false}
         allowsBackForwardNavigationGestures
+        injectedJavaScript={drawerScript}
+        injectedJavaScriptForMainFrameOnly
+        onMessage={({ nativeEvent }) => {
+          const allowEdgeSwipe = Platform.OS === 'ios' && !canGoBack.current;
+          const next = accountFromMessage(nativeEvent.url, nativeEvent.data, allowEdgeSwipe);
+          if (next) setAccount(current => current ?? next);
+        }}
         onNavigationStateChange={navigation => { canGoBack.current = navigation.canGoBack; }}
-        onLoadStart={() => setLoadFailed(false)}
+        onLoadStart={() => { setLoadFailed(false); setAccount(null); }}
         onError={() => setLoadFailed(true)}
         onShouldStartLoadWithRequest={request => {
           if (request.isTopFrame === false) return true;
@@ -60,6 +84,7 @@ function RinspaceSite() {
           <Button title="重试" onPress={() => { setLoadFailed(false); web.current?.reload(); }} />
         </View>
       )}
+      {account && <AccountDrawer account={account} onAction={finishAccountDrawer} />}
     </SafeAreaView>
   );
 }
