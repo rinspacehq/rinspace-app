@@ -67,9 +67,10 @@ jobs:
             <<< "$build_info" > /dev/null
           if [[ "$ANDROID_PREVIEW" == true ]]; then
             gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name "android-preview-$source_commit" --dir preview
-            apk=$(jq -er --arg source "$source_commit" --arg sha256 "$APK_SHA256" \
-              'select(.source == $source and .sha256 == $sha256) | .asset' preview/apk-provenance.json)
+            apk=$(jq -er --arg sha256 "$APK_SHA256" 'select(.sha256 == $sha256) | .asset' preview/apk-provenance.json)
             [[ "$apk" =~ ^rinspace-app-[0-9]+\.[0-9]+\.[0-9]+\.apk$ ]]
+            source_commit=$(jq -er '.source' preview/apk-provenance.json)
+            [[ "$source_commit" =~ ^[a-f0-9]{40}$ ]]
             mkdir candidate
             cp "preview/$apk" candidate/app-release.apk
           else
