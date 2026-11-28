@@ -2,7 +2,7 @@ import 'react-native-url-polyfill/auto';
 
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, Button, Linking, Platform, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
@@ -10,18 +10,23 @@ import { AccountDrawer } from './src/AccountDrawer';
 import type { DrawerAction } from './src/AccountDrawer';
 import { accountDrawerScript, accountFromMessage } from './src/accountDrawerBridge';
 import type { DrawerAccount } from './src/accountDrawerBridge';
+import { androidWebStyleScript } from './src/androidWebStyles';
 import { navigationTarget, siteOrigin, startUrl } from './src/navigation';
 
-const drawerScript = accountDrawerScript(Platform.OS === 'ios');
+const webScript = accountDrawerScript(Platform.OS === 'ios') + (Platform.OS === 'android' ? androidWebStyleScript : '');
+const isChinese = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().startsWith('zh');
+const pageCopy = isChinese
+  ? { loading: '正在加载页面…', failed: '暂时无法加载页面', detail: '请检查网络连接后重试。', retry: '重试' }
+  : { loading: 'Loading the page…', failed: 'Couldn’t load the page', detail: 'Check your connection and try again.', retry: 'Retry' };
 
 function RinspaceSite() {
   const web = useRef<WebView<unknown>>(null);
   const webHistory = useRef({ canGoBack: false, canGoForward: false });
   const [source, setSource] = useState(startUrl);
-  const [loadFailed, setLoadFailed] = useState(false);
   const [account, setAccount] = useState<DrawerAccount | null>(null);
   const dark = useColorScheme() === 'dark';
   const theme = dark ? styles.dark : styles.light;
+  const text = dark ? styles.lightText : styles.darkText;
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -42,7 +47,7 @@ function RinspaceSite() {
       web.current?.injectJavaScript(`if (location.origin === ${JSON.stringify(siteOrigin)}) location.assign(${JSON.stringify(action.path)}); true;`);
       return;
     }
-    const method = action.type === 'web-menu' ? 'openWebMenu' : 'focusTrigger';
+    const method = action.type === 'sign-out' ? 'signOut' : 'focusTrigger';
     web.current?.injectJavaScript(`window.rinspaceAppAccountDrawer?.${method}(); true;`);
   }
 
@@ -56,7 +61,23 @@ function RinspaceSite() {
         mixedContentMode="never"
         allowFileAccess={false}
         allowsBackForwardNavigationGestures
-        injectedJavaScript={drawerScript}
+        startInLoadingState
+        renderLoading={() => (
+          <View style={[StyleSheet.absoluteFill, styles.pageStatus, theme]} accessibilityLiveRegion="polite">
+            <ActivityIndicator color={dark ? '#b3d3f2' : '#295575'} />
+            <Text style={text}>{pageCopy.loading}</Text>
+          </View>
+        )}
+        renderError={() => (
+          <View style={[StyleSheet.absoluteFill, styles.pageStatus, theme]} accessibilityLiveRegion="polite">
+            <Text accessibilityRole="header" style={[styles.statusHeading, text]}>{pageCopy.failed}</Text>
+            <Text style={[styles.statusDetail, text]}>{pageCopy.detail}</Text>
+            <Pressable accessibilityRole="button" style={styles.retry} onPress={() => web.current?.reload()}>
+              <Text style={styles.retryText}>{pageCopy.retry}</Text>
+            </Pressable>
+          </View>
+        )}
+        injectedJavaScript={webScript}
         injectedJavaScriptForMainFrameOnly
         onMessage={({ nativeEvent }) => {
           const { canGoBack, canGoForward } = webHistory.current;
@@ -65,8 +86,7 @@ function RinspaceSite() {
           if (next) setAccount(current => current ?? next);
         }}
         onNavigationStateChange={navigation => { webHistory.current = navigation; }}
-        onLoadStart={() => { setLoadFailed(false); setAccount(null); }}
-        onError={() => setLoadFailed(true)}
+        onLoadStart={() => setAccount(null)}
         onShouldStartLoadWithRequest={request => {
           if (request.isTopFrame === false) return true;
           const target = navigationTarget(request.url);
@@ -79,12 +99,6 @@ function RinspaceSite() {
           if (target === 'system') openSystemLink(targetUrl);
         }}
       />
-      {loadFailed && (
-        <View style={[StyleSheet.absoluteFill, styles.error, theme]} accessibilityRole="alert">
-          <Text style={dark ? styles.lightText : styles.darkText}>暂时无法打开芥子环</Text>
-          <Button title="重试" onPress={() => { setLoadFailed(false); web.current?.reload(); }} />
-        </View>
-      )}
       {account && <AccountDrawer account={account} onAction={finishAccountDrawer} />}
     </SafeAreaView>
   );
@@ -104,5 +118,9 @@ const styles = StyleSheet.create({
   dark: { backgroundColor: '#121212' },
   darkText: { color: '#151515' },
   lightText: { color: '#ffffff' },
-  error: { alignItems: 'center', justifyContent: 'center', gap: 12 },
+  pageStatus: { alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 },
+  statusHeading: { fontSize: 21, fontWeight: '600', textAlign: 'center' },
+  statusDetail: { fontSize: 16, textAlign: 'center' },
+  retry: { minHeight: 48, borderRadius: 10, paddingHorizontal: 24, marginTop: 8, justifyContent: 'center', backgroundColor: '#295575' },
+  retryText: { color: '#ffffff', fontSize: 16, fontWeight: '600' },
 });

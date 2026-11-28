@@ -8,9 +8,17 @@ name: Mobile device smoke
         type: string
         required: true
       android_apk_sha256:
-        description: Reviewed development APK SHA-256
+        description: Reviewed APK SHA-256
         type: string
         required: true
+      android_preview:
+        description: Install the signed preview artifact
+        type: boolean
+        default: false
+      check_android_retry:
+        description: Check the Android offline error and retry on the requested page
+        type: boolean
+        default: false
       run_android:
         description: Run the Android emulator smoke test
         type: boolean
@@ -42,11 +50,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Retrieve and verify the development APK
+      - name: Retrieve and verify the APK
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUN: ${{ inputs.android_build_run }}
           APK_SHA256: ${{ inputs.android_apk_sha256 }}
+          ANDROID_PREVIEW: ${{ inputs.android_preview }}
         run: |
           set -euo pipefail
           [[ "$BUILD_RUN" =~ ^[1-9][0-9]*$ && "$APK_SHA256" =~ ^[a-f0-9]{64}$ ]]
@@ -56,7 +65,16 @@ jobs:
           jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name == $repo and
             .path == ".github/workflows/android-apk.yml" and .head_branch == "main" and .conclusion == "success"' \
             <<< "$build_info" > /dev/null
-          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name "android-development-$source_commit" --dir candidate
+          if [[ "$ANDROID_PREVIEW" == true ]]; then
+            gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name "android-preview-$source_commit" --dir preview
+            apk=$(jq -er --arg source "$source_commit" --arg sha256 "$APK_SHA256" \
+              'select(.source == $source and .sha256 == $sha256) | .asset' preview/apk-provenance.json)
+            [[ "$apk" =~ ^rinspace-app-[0-9]+\.[0-9]+\.[0-9]+\.apk$ ]]
+            mkdir candidate
+            cp "preview/$apk" candidate/app-release.apk
+          else
+            gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name "android-development-$source_commit" --dir candidate
+          fi
           printf '%s  %s\n' "$APK_SHA256" candidate/app-release.apk | sha256sum --check
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/apksigner" verify --print-certs candidate/app-release.apk
@@ -72,6 +90,8 @@ jobs:
             echo 'KVM is unavailable; the emulator will use software CPU emulation.'
           fi
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          CHECK_NETWORK_RETRY: ${{ inputs.check_android_retry }}
         with:
           api-level: 35
           target: google_apis

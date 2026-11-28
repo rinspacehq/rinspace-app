@@ -116,20 +116,52 @@ export function accountDrawerScript(allowEdgeSwipe: boolean) {
         }, { passive: true });
       }
 
+      function signOutUnavailable() {
+        const chinese = document.documentElement.lang.toLowerCase().startsWith('zh');
+        window.alert(chinese ? '暂时无法退出登录，请重试。' : 'Couldn’t sign out. Please try again.');
+      }
+
+      function signOut() {
+        const trigger = currentTrigger();
+        if (!trigger) return;
+
+        if (trigger.matches('summary')) {
+          const action = trigger.closest('details.account-menu')?.querySelector('button[role="menuitem"]:not(:disabled)');
+          if (action) action.click();
+          else signOutUnavailable();
+          return;
+        }
+
+        const useAccountAction = () => {
+          const menu = document.getElementById(trigger.getAttribute('aria-controls') || '');
+          if (menu?.getAttribute('role') !== 'menu') return;
+          const actions = [...menu.querySelectorAll('[role="menuitem"]')].filter(item => !item.matches('a, [aria-disabled="true"], :disabled') && !item.querySelector('a'));
+          if (actions.length !== 1) return;
+          observer.disconnect();
+          window.clearTimeout(timeout);
+          actions[0].click();
+        };
+        const observer = new MutationObserver(useAccountAction);
+        observer.observe(document.body, { childList: true, subtree: true });
+        const timeout = window.setTimeout(() => {
+          observer.disconnect();
+          document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+          signOutUnavailable();
+        }, 1000);
+
+        openingWebMenu = true;
+        try {
+          trigger.focus({ preventScroll: true });
+          trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        } finally {
+          openingWebMenu = false;
+        }
+        useAccountAction();
+      }
+
       window.rinspaceAppAccountDrawer = {
         focusTrigger: () => currentTrigger()?.focus({ preventScroll: true }),
-        openWebMenu: () => {
-          const trigger = currentTrigger();
-          if (!trigger) return;
-          openingWebMenu = true;
-          try {
-            trigger.focus({ preventScroll: true });
-            if (trigger.matches('summary')) trigger.click();
-            else trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-          } finally {
-            openingWebMenu = false;
-          }
-        },
+        signOut,
       };
     })(); true;
   `;
