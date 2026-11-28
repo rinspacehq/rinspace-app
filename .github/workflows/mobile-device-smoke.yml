@@ -11,6 +11,10 @@ name: Mobile device smoke
         description: Reviewed development APK SHA-256
         type: string
         required: true
+      run_ios:
+        description: Also build and launch the iPhone Simulator app
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -79,7 +83,7 @@ jobs:
           if-no-files-found: ignore
 
   ios:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.run_ios
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
