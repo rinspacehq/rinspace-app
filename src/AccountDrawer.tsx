@@ -82,7 +82,7 @@ export function AccountDrawer({ account, onAction }: { account: DrawerAccount; o
             backgroundColor: theme.panel,
             paddingTop: insets.top,
             paddingBottom: insets.bottom,
-            transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-panelWidth, 0] }) }],
+            transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [panelWidth, 0] }) }],
           }]}
         >
           <View style={styles.topRow}>
@@ -128,7 +128,7 @@ export function AccountDrawer({ account, onAction }: { account: DrawerAccount; o
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, alignItems: 'flex-start' },
+  overlay: { flex: 1, alignItems: 'flex-end' },
   fill: { flex: 1 },
   scrim: { backgroundColor: '#0a152566' },
   panel: { flex: 1 },
