@@ -26,7 +26,7 @@ test('rejects messages from other origins and invalid inner-world handles', () =
   assert.equal(accountFromMessage(siteOrigin, JSON.stringify({ ...outer, avatar: 'file:///secret' }))?.avatar, undefined);
 });
 
-test('reserves edge swipe for the host when the web view can go back', () => {
+test('accepts an edge swipe only when the app host allows it', () => {
   const swipe = JSON.stringify({ ...outer, world: 'inner', handle: 'ring_test', edgeSwipe: true });
   assert.equal(accountFromMessage(siteOrigin, swipe), null);
   assert.equal(accountFromMessage(siteOrigin, swipe, true)?.handle, 'ring_test');

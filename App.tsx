@@ -16,7 +16,7 @@ const drawerScript = accountDrawerScript(Platform.OS === 'ios');
 
 function RinspaceSite() {
   const web = useRef<WebView<unknown>>(null);
-  const canGoBack = useRef(false);
+  const webHistory = useRef({ canGoBack: false, canGoForward: false });
   const [source, setSource] = useState(startUrl);
   const [loadFailed, setLoadFailed] = useState(false);
   const [account, setAccount] = useState<DrawerAccount | null>(null);
@@ -25,7 +25,7 @@ function RinspaceSite() {
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!canGoBack.current) return false;
+      if (!webHistory.current.canGoBack) return false;
       web.current?.goBack();
       return true;
     });
@@ -59,11 +59,12 @@ function RinspaceSite() {
         injectedJavaScript={drawerScript}
         injectedJavaScriptForMainFrameOnly
         onMessage={({ nativeEvent }) => {
-          const allowEdgeSwipe = Platform.OS === 'ios' && !canGoBack.current;
+          const { canGoBack, canGoForward } = webHistory.current;
+          const allowEdgeSwipe = Platform.OS === 'ios' && !canGoBack && !canGoForward;
           const next = accountFromMessage(nativeEvent.url, nativeEvent.data, allowEdgeSwipe);
           if (next) setAccount(current => current ?? next);
         }}
-        onNavigationStateChange={navigation => { canGoBack.current = navigation.canGoBack; }}
+        onNavigationStateChange={navigation => { webHistory.current = navigation; }}
         onLoadStart={() => { setLoadFailed(false); setAccount(null); }}
         onError={() => setLoadFailed(true)}
         onShouldStartLoadWithRequest={request => {

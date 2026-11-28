@@ -104,14 +104,14 @@ export function accountDrawerScript(allowEdgeSwipe: boolean) {
               new URLSearchParams(location.search).get('world') !== 'inner' ||
               event.target.closest?.('a, button, summary, input, textarea, select, img, video, [contenteditable], [role="dialog"], [role="tablist"]')) return;
           const touch = event.touches[0];
-          if (touch.clientX <= 24) start = { x: touch.clientX, y: touch.clientY };
+          if (touch.clientX >= window.innerWidth - 24) start = { x: touch.clientX, y: touch.clientY };
         }, { passive: true });
         document.addEventListener('touchcancel', () => { start = undefined; }, { passive: true });
         document.addEventListener('touchend', (event) => {
           const end = event.changedTouches[0];
           const trigger = currentTrigger();
           if (start && end && trigger && event.touches.length === 0 &&
-              end.clientX - start.x >= 64 && Math.abs(end.clientY - start.y) <= 36) openDrawer(trigger, true);
+              start.x - end.clientX >= 64 && Math.abs(end.clientY - start.y) <= 36) openDrawer(trigger, true);
           start = undefined;
         }, { passive: true });
       }
