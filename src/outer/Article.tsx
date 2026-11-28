@@ -16,7 +16,7 @@ import { ArticleBody, articleHTML } from './ArticleBody';
 import { articleOutline, parseReadingPosition, positionAt, readingDestination, readingVersion } from './reading';
 import type { Heading, ReadingPosition } from './reading';
 
-export function Article({ id, navigation, onLink, accountId, edit }: { id: string; navigation: StackNav; onLink: (url: string) => void; accountId?: string; edit: (id: string) => void }) {
+export function Article({ id, navigation, onLink, accountId, edit, openOriginal }: { id: string; navigation: StackNav; onLink: (url: string) => void; openOriginal: (url: string) => void; accountId?: string; edit: (id: string) => void }) {
   const [doc, setDoc] = useState<PublicDocument>();
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -58,11 +58,12 @@ export function Article({ id, navigation, onLink, accountId, edit }: { id: strin
   if (!doc) return <Feedback loading={loading} message={loading ? undefined : error === 404 ? t('找不到这篇内容', 'Content unavailable') : t('暂时无法打开内容', 'Couldn’t open content')}
     retry={!loading && error !== 404 ? retry : undefined} />;
 
-  return <ArticleReader key={doc.id} navigation={navigation} doc={doc} accountId={accountId} edit={edit} onLink={onLink}
+  return <ArticleReader key={doc.id} navigation={navigation} doc={doc} accountId={accountId} edit={edit} onLink={onLink} openOriginal={openOriginal}
     retry={retry} loading={loading} savedCopy={error !== undefined} />;
 }
 
-function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, accountId, edit }: {
+function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, accountId, edit, openOriginal }: {
+  openOriginal: (url: string) => void;
   navigation: StackNav;
   doc: PublicDocument;
   loading: boolean;
@@ -231,6 +232,12 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
         </View>
         <Text testID="rinspace-native-article-body" accessibilityRole="header" style={[styles.title, { color: palette.text }]}>{doc.title}</Text>
         {doc.tags?.length ? <Text style={[styles.tags, { color: palette.accent }]}>{doc.tags.join(' · ')}</Text> : null}
+        {outline.hasTextFormulas && <View style={[styles.formulaNotice, { backgroundColor: palette.background, borderColor: palette.line }]}>
+          <Text style={{ color: palette.secondary, flex: 1 }}>{t('公式显示为 LaTeX', 'Formulas shown as LaTeX')}</Text>
+          <Pressable accessibilityRole="button" onPress={() => openOriginal(contentUrl(doc))} style={styles.webLink}>
+            <Text style={{ color: palette.accent, fontWeight: '600' }}>{t('查看排版原文', 'View formatted article')}</Text>
+          </Pressable>
+        </View>}
         {savedCopy && <Feedback message={t('暂时无法更新，正在看本机副本', 'Couldn’t update. Showing the saved copy.')} retry={retry} />}
         {html ? <ArticleBody html={outline.html} onLink={onLink} onHeading={onHeading} onAnchor={anchor} /> :
           <Feedback message={doc.excerpt || t('这篇内容暂无可显示的正文', 'The article text is unavailable')} />}
@@ -260,6 +267,9 @@ const styles = StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   title: { fontSize: 27, lineHeight: 35, fontWeight: '700' },
   tags: { marginBottom: 4, lineHeight: 20 },
+  formulaNotice: { gap: 8, paddingHorizontal: 10, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
+    borderWidth: StyleSheet.hairlineWidth, borderRadius: 8 },
+  webLink: { minHeight: 44, justifyContent: 'center' },
   directory: { flex: 1 },
   directoryHeader: { justifyContent: 'space-between', paddingVertical: 9, paddingHorizontal: 16, flexDirection: 'row',
     alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },

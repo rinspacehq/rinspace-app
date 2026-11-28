@@ -7,14 +7,28 @@ export type ReadingPosition = { version: string; offset: number; heading?: strin
 
 const skippedTags = new Set(['svg', 'math', 'style', 'script', 'iframe', 'object', 'embed', 'form', 'template']);
 
-export function articleOutline(html: string): { html: string; headings: Heading[] } {
-  if (!/<h[1-6](?:[\s/>])/i.test(html)) return { html, headings: [] };
+function escapeHTML(text: string) {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+export function articleOutline(html: string): { html: string; headings: Heading[]; hasTextFormulas: boolean } {
+  const hasMathMarkup = html.includes('mathjax-chtml');
+  if (!hasMathMarkup && !/<h[1-6](?:[\s/>])/i.test(html)) return { html, headings: [], hasTextFormulas: false };
+  let hasTextFormulas = false;
   const headings: Heading[] = [];
-  const insertions: { index: number; attribute: string }[] = [];
+  const edits: { start: number; end: number; markup: string }[] = [];
   const seen = new Map<string, number>();
 
   function visit(node: HtmlNode) {
     if (node.type !== 'tag' || skippedTags.has(node.name)) return;
+    const formula = node.attribs['data-rin-math-source'];
+    if (formula && node.attribs['data-rin-math-engine'] === 'mathjax-chtml' && node.startIndex !== null && node.endIndex !== null) {
+      const block = (node.attribs.class ?? '').split(/\s+/).includes('rin-math-display');
+      const tag = block ? 'pre' : 'code';
+      edits.push({ start: node.startIndex, end: node.endIndex + 1, markup: `<${tag}>${escapeHTML(formula)}</${tag}>` });
+      hasTextFormulas = true;
+      return;
+    }
     const title = /^h[1-6]$/.test(node.name) ? DomUtils.textContent(node).replace(/\s+/g, ' ').trim() : '';
     if (title && node.startIndex !== null) {
       const level = Number(node.name[1]);
@@ -23,20 +37,20 @@ export function articleOutline(html: string): { html: string; headings: Heading[
       const occurrence = (seen.get(identity) ?? 0) + 1;
       seen.set(identity, occurrence);
       headings.push({ key: `${identity}:${occurrence}`, id, title, level });
-      insertions.push({ index: node.startIndex + 3, attribute: ` data-rinspace-heading="${headings.length - 1}"` });
+      edits.push({ start: node.startIndex + 3, end: node.startIndex + 3, markup: ` data-rinspace-heading="${headings.length - 1}"` });
     }
     for (const child of node.children) visit(child);
   }
 
-  for (const node of parseDocument(html, { withStartIndices: true }).children) visit(node);
+  for (const node of parseDocument(html, { withStartIndices: true, withEndIndices: hasMathMarkup }).children) visit(node);
   let cursor = 0;
   const parts = [];
-  for (const { index, attribute } of insertions) {
-    parts.push(html.slice(cursor, index), attribute);
-    cursor = index;
+  for (const { start, end, markup } of edits) {
+    parts.push(html.slice(cursor, start), markup);
+    cursor = end;
   }
   parts.push(html.slice(cursor));
-  return { html: parts.join(''), headings };
+  return { html: parts.join(''), headings, hasTextFormulas };
 }
 
 export function readingVersion(html: string, publicVersion?: string) {

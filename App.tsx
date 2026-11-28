@@ -288,7 +288,7 @@ function Navigation() {
         </Stack.Screen>
         <Stack.Screen name="Article" options={{ title: t('阅读', 'Read') }}>
           {({ navigation, route }) => <Article navigation={navigation} id={route.params.id} accountId={outer.user?.id}
-            edit={id => navigation.push('ArticleEditor', { id })} onLink={url => openLink(navigation, url)} />}
+            edit={id => navigation.push('ArticleEditor', { id })} openOriginal={url => navigation.push('Web', { url })} onLink={url => openLink(navigation, url)} />}
         </Stack.Screen>
         <Stack.Screen name="ArticleEditor" options={{ title: t('写文章', 'Write article') }}>
           {({ navigation, route }) => <ArticleEditor auth={outer} id={route.params?.id} open={id => navigation.replace('Article', { id })} onLink={url => openLink(navigation, url)} />}
