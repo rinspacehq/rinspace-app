@@ -20,24 +20,40 @@ def capture(name):
     (OUTPUT / f'{name}.png').write_bytes(adb('exec-out', 'screencap', '-p'))
 
 
+def center_of(node):
+    bounds = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.get('bounds', ''))
+    if bounds:
+        left, top, right, bottom = map(int, bounds.groups())
+        if right > left and bottom > top:
+            return (left + right) // 2, (top + bottom) // 2
+    return None
+
+
+def tap(position):
+    adb('shell', 'input', 'tap', *(str(coordinate) for coordinate in position))
+
+
 def find_control(labels):
     expiry = time.monotonic() + 100
+    labels = {label.casefold() for label in labels}
     while time.monotonic() < expiry:
         try:
             adb('shell', 'uiautomator', 'dump', '/sdcard/rinspace-window.xml', timeout=17)
             content = adb('exec-out', 'cat', '/sdcard/rinspace-window.xml')
             (OUTPUT / 'last-window.xml').write_bytes(content)
-            hierarchy = ET.fromstring(content)
-            for node in hierarchy.iter('node'):
-                if node.get('package') != APP_ID:
-                    continue
-                if not labels.intersection((node.get('text'), node.get('content-desc'))):
-                    continue
-                bounds = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.get('bounds', ''))
-                if bounds:
-                    left, top, right, bottom = map(int, bounds.groups())
-                    if right > left and bottom > top:
-                        return (left + right) // 2, (top + bottom) // 2
+            nodes = list(ET.fromstring(content).iter('node'))
+            system_dialog = [node for node in nodes if node.get('package') == 'android']
+            if any(node.get('text') == "Pixel Launcher isn't responding" for node in system_dialog):
+                for node in system_dialog:
+                    if node.get('text') == 'Close app' and (position := center_of(node)):
+                        capture('pixel-launcher-dialog')
+                        tap(position)
+                        print('Dismissed a background Pixel Launcher system dialog.', flush=True)
+                        break
+            for node in nodes:
+                names = (node.get('text', '').casefold(), node.get('content-desc', '').casefold())
+                if node.get('package') == APP_ID and labels.intersection(names) and (position := center_of(node)):
+                    return position
         except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
             pass
         time.sleep(2)
@@ -46,12 +62,13 @@ def find_control(labels):
 
 def main(apk):
     OUTPUT.mkdir(exist_ok=True)
+    adb('shell', 'settings', 'put', 'secure', 'anr_show_background', '0')
     adb('install', '-r', apk, timeout=90)
     adb('shell', 'am', 'start', '-W', '-n', f'{APP_ID}/.MainActivity')
     try:
         position = find_control(OUTER_SWITCH)
         capture('01-inner')
-        adb('shell', 'input', 'tap', *(str(c) for c in position))
+        tap(position)
         find_control(OUTER_PAGE)
         capture('02-outer')
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
