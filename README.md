@@ -6,6 +6,8 @@
 - Android 应用 ID 和 iOS bundle ID 为 `com.rinspace.app`。
 - 运行时使用 `https://rinspace.com`。同站页面在当前会话中打开，外链交给系统。
 
+[查看移动端验收截图](docs/mobile-acceptance.md)
+
 ## 开发
 
 使用 Node.js 22.22.3。Android 开发需要 JDK 17 和 Android SDK，iOS 开发需要 macOS 和与 SDK 58 兼容的 Xcode。
