@@ -10,6 +10,12 @@ name: Android APK
         description: Publish a signed GitHub Release after device acceptance
         type: boolean
         default: false
+      preview_build_run:
+        description: Sign a successful main build for preview testing
+        type: string
+      preview_apk_sha256:
+        description: SHA-256 of the development APK to sign for preview testing
+        type: string
 
 permissions:
   contents: read
@@ -32,7 +38,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck && npm test
   build:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.preview_build_run
     needs: checks
     runs-on: ubuntu-24.04
     steps:
@@ -58,12 +64,17 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
   release:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
-    needs: build
+    if: >-
+      ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+          needs.checks.result == 'success' &&
+          ((inputs.publish && !inputs.preview_build_run && needs.build.result == 'success') ||
+           (!inputs.publish && inputs.preview_build_run && needs.build.result == 'skipped')) }}
+    needs: [checks, build]
     runs-on: ubuntu-24.04
     environment: android-release
     permissions:
       contents: write
+      actions: read
     concurrency:
       group: android-release
       cancel-in-progress: false
@@ -72,9 +83,25 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: ${{ !inputs.preview_build_run }}
         with:
           name: android-development-${{ github.sha }}
           path: candidate
+      - name: Retrieve the reviewed main build for preview signing
+        if: inputs.preview_build_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.preview_build_run }}
+          APK_SHA256: ${{ inputs.preview_apk_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[1-9][0-9]*$ && "$APK_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$GITHUB_SHA" ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" \
+            '.head_repository.full_name == $repo and .head_sha == $sha and .head_branch == "main" and .event == "push" and
+             .path == ".github/workflows/android-apk.yml" and .conclusion == "success"' > /dev/null
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name "android-development-$GITHUB_SHA" --dir candidate
+          printf '%s  %s\n' "$APK_SHA256" candidate/app-release.apk | sha256sum --check
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
@@ -105,7 +132,8 @@ jobs:
           "$tools/apksigner" sign --ks "$key" --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
             --out "release/$asset" "$apk"
-          fingerprint=$("$tools/apksigner" verify --print-certs "release/$asset" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          fingerprint=$("$tools/apksigner" verify --print-certs "release/$asset" | \
+            sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer:) certificate SHA-256 digest: ([a-f0-9]{64})$/\2/p' | sort -u)
           [[ "$fingerprint" =~ ^[a-f0-9]{64}$ ]]
           (cd release && sha256sum "$asset" > "${asset}.sha256")
           jq -n --arg source "$GITHUB_SHA" --arg version "$version" --arg asset "$asset" --arg fingerprint "$fingerprint" \
@@ -113,6 +141,7 @@ jobs:
             '{source: $source, version: $version, versionCode: $versionCode, asset: $asset, sha256: $sha256, signingCertificateSha256: $fingerprint}' \
             > release/apk-provenance.json
       - name: Publish to GitHub Releases
+        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -134,3 +163,9 @@ jobs:
           fi
           gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --fail-on-no-commits --title "芥子环 ${tag}" --generate-notes
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.preview_build_run
+        with:
+          name: android-preview-${{ github.sha }}
+          path: release/
+          if-no-files-found: error

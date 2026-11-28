@@ -26,6 +26,8 @@ npm run ios
 
 [GitHub Releases](https://github.com/rinspacehq/rinspace-app/releases) 提供正式签名 APK、SHA-256 和构建记录。开发验证产物在对应的 Actions 工作流中下载。
 
+预览 APK 使用 `Android APK` 工作流的主线构建通过受保护的环境签名。模拟器验收使用同一份签名 APK，通过后以 GitHub 预发行版提供。
+
 ## 许可
 
 芥子环 App 自有源码使用 [`AGPL-3.0-only`](LICENSE)，采用 Rinspace Web 的相同许可证文本。依赖和官方图标的归属单独记录在 [第三方声明](THIRD_PARTY_NOTICES.md) 中。

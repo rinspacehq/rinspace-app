@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import {
-  AccessibilityInfo, Animated, Easing, Image, Modal, Pressable, ScrollView, StatusBar,
+  AccessibilityInfo, Alert, Animated, Easing, Image, Modal, Pressable, ScrollView, StatusBar,
   StyleSheet, Text, View, findNodeHandle, useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,14 +9,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DrawerAccount } from './accountDrawerBridge';
 
 const labels = {
-  zh: { title: '个人账户', close: '关闭', profile: '个人主页', bookmarks: '收藏', writing: '创作中心', wallet: '钱包', settings: '设置', more: '更多账户操作' },
-  en: { title: 'Your account', close: 'Close', profile: 'Profile', bookmarks: 'Bookmarks', writing: 'Creator center', wallet: 'Wallet', settings: 'Settings', more: 'More account actions' },
+  zh: { title: '个人账户', close: '关闭', profile: '个人主页', bookmarks: '收藏', writing: '创作中心', wallet: '钱包', settings: '设置', signOut: '退出登录', confirmSignOut: '退出当前账户？', cancel: '取消' },
+  en: { title: 'Your account', close: 'Close', profile: 'Profile', bookmarks: 'Bookmarks', writing: 'Creator center', wallet: 'Wallet', settings: 'Settings', signOut: 'Sign out', confirmSignOut: 'Sign out of this account?', cancel: 'Cancel' },
 };
 
 const light = { panel: '#f5f7fa', text: '#293a4d', secondary: '#526477', accent: '#295575', divider: '#d7e0e8', pressed: '#e4ebf2' };
 const dark = { panel: '#0b1218', text: '#e6edf5', secondary: '#a5b5c5', accent: '#b3d3f2', divider: '#344352', pressed: '#263645' };
 
-export type DrawerAction = { type: 'close' } | { type: 'web-menu' } | { type: 'navigate'; path: string };
+export type DrawerAction = { type: 'close' } | { type: 'sign-out' } | { type: 'navigate'; path: string };
 
 export function AccountDrawer({ account, onAction }: { account: DrawerAccount; onAction: (action: DrawerAction) => void }) {
   const theme = account.dark ? dark : light;
@@ -116,8 +116,15 @@ export function AccountDrawer({ account, onAction }: { account: DrawerAccount; o
               ))}
             </View>
             <View style={[styles.footer, { borderTopColor: theme.divider }]}>
-              <Pressable accessibilityRole="button" onPress={() => finish({ type: 'web-menu' })} style={styles.link}>
-                <Text style={[styles.closeText, { color: theme.secondary }]}>{copy.more}</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => Alert.alert(copy.confirmSignOut, undefined, [
+                  { text: copy.cancel, style: 'cancel' },
+                  { text: copy.signOut, style: 'destructive', onPress: () => finish({ type: 'sign-out' }) },
+                ])}
+                style={styles.link}
+              >
+                <Text style={[styles.closeText, { color: theme.secondary }]}>{copy.signOut}</Text>
               </Pressable>
             </View>
           </ScrollView>

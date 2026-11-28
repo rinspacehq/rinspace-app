@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import re
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import xml.etree.ElementTree as ET
 APP_ID = 'com.rinspace.app'
 OUTER_PAGE = {'翻到里世界', 'Flip to the inner world', '全部公告', 'All announcements'}
 OUTER_SWITCH = {'翻到表世界', 'Flip to the outer world'}
+RETRY = {'重试', 'Retry'}
 OUTPUT = Path('device-evidence')
 
 
@@ -60,7 +62,29 @@ def find_control(labels):
     raise RuntimeError(f'Expected to find a visible Rinspace control: {sorted(labels)}')
 
 
-def main(apk):
+def retry_outer_world(position):
+    if (adb('shell', 'getprop', 'ro.kernel.qemu').strip() != b'1' and
+            adb('shell', 'getprop', 'ro.boot.qemu').strip() != b'1'):
+        raise RuntimeError('The network retry test requires the Android emulator.')
+
+    try:
+        adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable')
+        adb('shell', 'svc', 'wifi', 'disable')
+        tap(position)
+        retry = find_control(RETRY)
+        capture('04-network-error')
+    finally:
+        adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable')
+        adb('shell', 'svc', 'wifi', 'enable')
+
+    time.sleep(4)
+    tap(retry)
+    find_control(OUTER_PAGE)
+    capture('05-network-recovered')
+    print('Android network retry passed: the requested outer-world page loaded after reconnection.')
+
+
+def main(apk, check_network_retry):
     OUTPUT.mkdir(exist_ok=True)
     adb('shell', 'settings', 'put', 'secure', 'anr_show_background', '0')
     adb('install', '-r', apk, timeout=90)
@@ -68,8 +92,11 @@ def main(apk):
     try:
         position = find_control(OUTER_SWITCH)
         capture('01-inner')
-        tap(position)
-        find_control(OUTER_PAGE)
+        if check_network_retry:
+            retry_outer_world(position)
+        else:
+            tap(position)
+            find_control(OUTER_PAGE)
         capture('02-outer')
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         find_control(OUTER_SWITCH)
@@ -80,4 +107,4 @@ def main(apk):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(sys.argv[1], os.environ.get('CHECK_NETWORK_RETRY') == 'true')
