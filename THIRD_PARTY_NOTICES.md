@@ -1,0 +1,14 @@
+# 依赖与资产声明
+
+直接运行时依赖及其上游许可见各自源码与 `package-lock.json` 的固定版本。
+
+| 依赖 | 上游许可 |
+| --- | --- |
+| Expo、Expo Status Bar、Expo System UI | [MIT](https://github.com/expo/expo/blob/main/LICENSE) |
+| React | [MIT](https://github.com/facebook/react/blob/main/LICENSE) |
+| React Native | [MIT](https://github.com/facebook/react-native/blob/main/LICENSE) |
+| React Native Safe Area Context | [MIT](https://github.com/th3rdwave/react-native-safe-area-context/blob/main/LICENSE) |
+| React Native URL Polyfill | [MIT](https://github.com/charpeni/react-native-url-polyfill/blob/main/LICENSE) |
+| React Native WebView | [MIT](https://github.com/react-native-webview/react-native-webview/blob/master/LICENSE) |
+
+`assets/icon.png` 是芥子环官方图标，与 Web v0.2.57 的 PWA 图标使用同一文件。该图标由芥子环项目用于标识官方客户端，并遵守既有芥子环商标规则。[Rinspace Web 资产声明](https://github.com/rinspacehq/rinspace-web/blob/12faeb6422e56f64fd2478a205f900bcf2c6985e/ASSET-LICENSES.md) · [商标规则](https://github.com/rinspacehq/rinspace-web/blob/12faeb6422e56f64fd2478a205f900bcf2c6985e/TRADEMARKS.md)
