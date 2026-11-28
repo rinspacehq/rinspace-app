@@ -19,6 +19,10 @@ name: Mobile device smoke
         description: Check the Android offline error and retry on the requested page
         type: boolean
         default: false
+      check_native_inner:
+        description: Check the native post list, conversation and Android Back
+        type: boolean
+        default: false
       run_android:
         description: Run the Android emulator smoke test
         type: boolean
@@ -93,6 +97,7 @@ jobs:
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         env:
           CHECK_NETWORK_RETRY: ${{ inputs.check_android_retry }}
+          CHECK_NATIVE_INNER: ${{ inputs.check_native_inner }}
         with:
           api-level: 35
           target: google_apis

@@ -1,0 +1,141 @@
+import { siteOrigin } from '../navigation.ts';
+
+export const oauthRedirect = 'com.rinspace.app://oauth';
+export const scopes = 'read:accounts read:statuses write:statuses write:media';
+
+export interface Account {
+  id: string;
+  acct: string;
+  username: string;
+  display_name: string;
+  avatar_static: string;
+  url: string;
+  source?: { privacy: 'public' | 'unlisted' | 'private' | 'direct' };
+}
+
+export interface Attachment {
+  id: string;
+  type: string;
+  url: string | null;
+  preview_url: string | null;
+  description: string | null;
+}
+
+export interface Status {
+  id: string;
+  account: Account;
+  content: string;
+  created_at: string;
+  url: string | null;
+  sensitive: boolean;
+  spoiler_text: string;
+  media_attachments: Attachment[];
+  replies_count: number;
+  reblogs_count: number;
+  favourites_count: number;
+  visibility: 'public' | 'unlisted' | 'private' | 'direct';
+  reblog: Status | null;
+  poll?: { options: { title: string }[] } | null;
+  quote?: { quoted_status?: Status | null; state: string } | null;
+}
+
+export type Feed = 'trending' | 'live' | 'following';
+
+export interface AppRegistration {
+  client_id: string;
+  client_secret: string;
+}
+
+export interface InstanceLimits {
+  configuration: {
+    statuses: { max_characters: number; max_media_attachments: number; characters_reserved_per_url: number };
+    media_attachments: { image_size_limit: number; supported_mime_types: string[] };
+  };
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`HTTP ${status}`);
+    this.status = status;
+  }
+}
+
+export async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+  const url = new URL(path, siteOrigin);
+  if (!path.startsWith('/') || url.origin !== siteOrigin) throw new Error('Invalid API path');
+  const headers = new Headers(options.headers);
+  headers.set('Accept', 'application/json');
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  const timeout = setTimeout(cancel, 20_000);
+  options.signal?.addEventListener('abort', cancel);
+  if (options.signal?.aborted) cancel();
+  try {
+    const response = await fetch(url.toString(), { ...options, headers, credentials: 'omit', signal: controller.signal });
+    if (!response.ok) throw new ApiError(response.status);
+    return await response.json() as T;
+  } finally {
+    clearTimeout(timeout);
+    options.signal?.removeEventListener('abort', cancel);
+  }
+}
+
+export function postJson<T>(path: string, body: object, token?: string, headers?: Record<string, string>) {
+  return request<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  }, token);
+}
+
+export function timeline(feed: Feed, cursor?: string, signal?: AbortSignal, token?: string) {
+  const paths = {
+    trending: '/api/v1/trends/statuses',
+    live: '/api/v1/timelines/public',
+    following: '/api/v1/timelines/home',
+  };
+  const query = new URLSearchParams({ limit: '20' });
+  if (feed === 'trending') query.set('offset', cursor ?? '0');
+  if (feed === 'live') query.set('local', 'true');
+  if (feed !== 'trending' && cursor) query.set('max_id', cursor);
+  return request<Status[]>(`${paths[feed]}?${query}`, { signal }, token);
+}
+
+export function statusPath(id: string) {
+  return `/api/v1/statuses/${encodeURIComponent(id)}`;
+}
+
+export function statusContent(status: Status) {
+  return status.reblog ?? status;
+}
+
+export function secureUrl(value?: string | null) {
+  try {
+    const url = new URL(value ?? '');
+    if (url.protocol === 'https:' && !url.username && !url.password) return url.toString();
+  } catch {
+    // Unsupported or incomplete link.
+  }
+  return undefined;
+}
+
+export function callbackCode(rawUrl: string, state: string) {
+  try {
+    const url = new URL(rawUrl);
+    const target = new URL(oauthRedirect);
+    if (url.protocol !== target.protocol || url.host !== target.host || url.pathname !== target.pathname
+      || url.username || url.password || url.hash
+      || url.searchParams.getAll('state').length !== 1 || url.searchParams.get('state') !== state
+      || url.searchParams.has('error') || url.searchParams.getAll('code').length !== 1) return null;
+    return url.searchParams.get('code') || null;
+  } catch {
+    return null;
+  }
+}
+
+export function mergeStatuses(previous: Status[], next: Status[]) {
+  return [...new Map([...previous, ...next].map(status => [status.id, status])).values()];
+}

@@ -1,10 +1,10 @@
 # 芥子环 App
 
-芥子环的 iOS 与 Android 客户端。首个开发版本使用线上窄屏网页，从与已有 PWA 相同的里世界 Explore 启动。表世界、里世界、Milkdown 和 PDF Reader 都沿用官网入口。
+芥子环的 iOS 与 Android 客户端。App 从里世界原生时间线启动，使用原生导航、会话、图片查看和编辑界面。表世界、Milkdown、PDF Reader 等功能沿用官网入口。
 
 - 技术栈为 React Native 0.88、Expo SDK 58 和 TypeScript。
 - Android 应用 ID 和 iOS bundle ID 为 `com.rinspace.app`。
-- 运行时使用 `https://rinspace.com`。同站页面在当前会话中打开，外链交给系统。
+- 运行时使用 `https://rinspace.com`。同站页面在 App 内打开，外链交给系统。原生账户使用芥子环 SSO 和 Mastodon OAuth，通过系统授权页登录。原生授权需要里世界服务支持 `com.rinspace.app://oauth` 的登录续接。
 
 [查看移动端验收截图](docs/mobile-acceptance.md)
 
