@@ -1,0 +1,126 @@
+name: Mobile device smoke
+
+'on':
+  workflow_dispatch:
+    inputs:
+      android_build_run:
+        description: Successful Android APK workflow run on main
+        type: string
+        required: true
+      android_apk_sha256:
+        description: Reviewed development APK SHA-256
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  EXPO_NO_TELEMETRY: '1'
+  CI: 'true'
+  JAVA_TOOL_OPTIONS: '-XX:ActiveProcessorCount=2'
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Retrieve and verify the development APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.android_build_run }}
+          APK_SHA256: ${{ inputs.android_apk_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[1-9][0-9]*$ && "$APK_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          build_info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN")
+          source_commit=$(jq -er '.head_sha' <<< "$build_info")
+          [[ "$source_commit" =~ ^[a-f0-9]{40}$ ]]
+          jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name == $repo and
+            .path == ".github/workflows/android-apk.yml" and .head_branch == "main" and .conclusion == "success"' \
+            <<< "$build_info" > /dev/null
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name "android-development-$source_commit" --dir candidate
+          printf '%s  %s\n' "$APK_SHA256" candidate/app-release.apk | sha256sum --check
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs candidate/app-release.apk
+          mkdir -p device-evidence
+          jq -n --arg source "$source_commit" --arg run "$BUILD_RUN" --arg sha256 "$APK_SHA256" \
+            '{source: $source, buildRun: $run, apkSha256: $sha256}' > device-evidence/android-source.json
+      - name: Enable hardware acceleration on the hosted runner
+        run: |
+          printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm-rinspace-app.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          cores: 2
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 scripts/android-smoke.py candidate/app-release.apk
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-device-evidence
+          path: device-evidence/
+          if-no-files-found: ignore
+
+  ios:
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.22.3'
+      - run: npm ci
+      - name: Build the iOS Simulator application
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          npx expo prebuild --platform ios --no-install
+          pod install --project-directory=ios
+          workspace=$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)
+          project=$(find ios -maxdepth 1 -name '*.xcodeproj' -print -quit)
+          project_name=$(basename "$project" .xcodeproj)
+          scheme=$(xcodebuild -workspace "$workspace" -list -json | jq -er --arg project "$project_name" '.workspace.schemes[] | select(. == $project)')
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/rinspace-build" \
+            -jobs 2 CODE_SIGNING_ALLOWED=NO build
+      - name: Install, open and capture the iPhone Simulator
+        run: |
+          set -euo pipefail
+          app=$(find "$RUNNER_TEMP/rinspace-build/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
+          identifier=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+          [[ "$identifier" == com.rinspace.app ]]
+          device=$(xcrun simctl list devices available -j | jq -er '[.devices | to_entries | sort_by(.key) | reverse | .[].value[] | select(.isAvailable and (.name | startswith("iPhone")))][0].udid')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          xcrun simctl launch "$device" "$identifier"
+          sleep 15
+          mkdir device-evidence
+          xcrun simctl io "$device" screenshot device-evidence/ios-startup.png
+          printf '%s\n' "$GITHUB_SHA" > device-evidence/ios-source.txt
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ios-device-evidence
+          path: device-evidence/
+          if-no-files-found: ignore
