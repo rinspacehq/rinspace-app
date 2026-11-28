@@ -1,7 +1,7 @@
 import { siteOrigin } from '../navigation.ts';
 
 export const oauthRedirect = 'com.rinspace.app://oauth';
-export const scopes = 'read:accounts read:statuses write:statuses write:media';
+export const scopes = 'read:accounts read:statuses read:bookmarks read:notifications read:follows read:search write:statuses write:media write:favourites write:bookmarks write:follows';
 
 export interface Account {
   id: string;
@@ -10,6 +10,13 @@ export interface Account {
   display_name: string;
   avatar_static: string;
   url: string;
+  note?: string;
+  header_static?: string;
+  header_description?: string;
+  show_media?: boolean;
+  followers_count?: number;
+  following_count?: number;
+  statuses_count?: number;
   source?: { privacy: 'public' | 'unlisted' | 'private' | 'direct' };
 }
 
@@ -33,6 +40,9 @@ export interface Status {
   replies_count: number;
   reblogs_count: number;
   favourites_count: number;
+  favourited?: boolean;
+  reblogged?: boolean;
+  bookmarked?: boolean;
   visibility: 'public' | 'unlisted' | 'private' | 'direct';
   reblog: Status | null;
   poll?: { options: { title: string }[] } | null;
@@ -40,6 +50,8 @@ export interface Status {
 }
 
 export type Feed = 'trending' | 'live' | 'following';
+export type ProfileView = 'posts' | 'replies' | 'media';
+export type StatusFeed = Feed | { kind: 'profile'; id: string; view: ProfileView } | { kind: 'tag'; name: string };
 
 export interface AppRegistration {
   client_id: string;
@@ -76,6 +88,7 @@ export async function request<T>(path: string, options: RequestInit = {}, token?
   try {
     const response = await fetch(url.toString(), { ...options, headers, credentials: 'omit', signal: controller.signal });
     if (!response.ok) throw new ApiError(response.status);
+    if (response.status === 204) return undefined as T;
     return await response.json() as T;
   } finally {
     clearTimeout(timeout);
@@ -91,7 +104,7 @@ export function postJson<T>(path: string, body: object, token?: string, headers?
   }, token);
 }
 
-export function timeline(feed: Feed, cursor?: string, signal?: AbortSignal, token?: string) {
+export function timeline(feed: StatusFeed, cursor?: string, signal?: AbortSignal, token?: string) {
   const paths = {
     trending: '/api/v1/trends/statuses',
     live: '/api/v1/timelines/public',
@@ -101,7 +114,22 @@ export function timeline(feed: Feed, cursor?: string, signal?: AbortSignal, toke
   if (feed === 'trending') query.set('offset', cursor ?? '0');
   if (feed === 'live') query.set('local', 'true');
   if (feed !== 'trending' && cursor) query.set('max_id', cursor);
-  return request<Status[]>(`${paths[feed]}?${query}`, { signal }, token);
+  let path: string;
+  if (typeof feed === 'string') path = paths[feed];
+  else if (feed.kind === 'profile') {
+    path = `/api/v1/accounts/${encodeURIComponent(feed.id)}/statuses`;
+    if (feed.view === 'posts') query.set('exclude_replies', 'true');
+    if (feed.view === 'media') query.set('only_media', 'true');
+  } else {
+    path = `/api/v1/timelines/tag/${encodeURIComponent(feed.name)}`;
+    query.set('local', 'true');
+  }
+  return request<Status[]>(`${path}?${query}`, { signal }, token);
+}
+
+export function searchInner(q: string, signal?: AbortSignal, token?: string) {
+  const query = new URLSearchParams({ q, limit: '20', resolve: 'false' });
+  return request<{ accounts: Account[]; statuses: Status[]; hashtags: { name: string }[] }>(`/api/v2/search?${query}`, { signal }, token);
 }
 
 export function statusPath(id: string) {

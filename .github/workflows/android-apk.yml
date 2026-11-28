@@ -35,8 +35,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.22.3'
-      - run: npm ci
-      - run: npm run typecheck && npm test
+      - run: taskset -c 0,1 npm ci
+      - run: taskset -c 0,1 bash -c 'npm run typecheck && npm test'
   build:
     if: >-
       (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.preview_build_run) ||
@@ -55,7 +55,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: npm ci
+      - run: taskset -c 0,1 npm ci
       - name: Generate and assemble Android
         run: |
           taskset -c 0,1 npx expo prebuild --platform android --no-install
@@ -81,6 +81,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           CHECK_NATIVE_INNER: 'true'
+          CHECK_NATIVE_OUTER: 'true'
         with:
           api-level: 35
           target: google_apis

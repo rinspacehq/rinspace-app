@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import os
 import re
 import subprocess
@@ -12,6 +13,19 @@ OUTER_PAGE = {'翻到里世界', 'Flip to the inner world', '全部公告', 'All
 OUTER_SWITCH = {'翻到表世界', 'Flip to the outer world', '切换到表世界', 'Switch to outer world'}
 RETRY = {'重试', 'Retry'}
 CONVERSATION = {'会话', 'Conversation'}
+AUTHOR_PROFILE = {'查看作者主页', 'View author profile'}
+PROFILE = {'个人主页', 'Profile'}
+PROFILE_REPLIES = {'推文和回复', 'Posts & replies'}
+ACCOUNT_DRAWER = {'个人账户', 'Your account'}
+SIGN_IN = {'登录', 'Sign in'}
+ABOUT = {'关于 App', 'About the app'}
+CHECK_UPDATES = {'检查更新', 'Check for updates'}
+RECENT = {'最近阅读', 'Recently read'}
+ARTICLE = {'阅读', 'Read'}
+EDITOR = {'写文章', 'Write article'}
+ARTICLE_TITLE = {'文章标题', 'Article title'}
+NATIVE_ARTICLE = 'rinspace-outer-content-'
+ARTICLE_BODY = 'rinspace-native-article-body'
 NATIVE_POST = 'rinspace-open-status-'
 NATIVE_DETAIL = 'rinspace-current-status-'
 OUTPUT = Path('device-evidence')
@@ -99,20 +113,47 @@ def retry_outer_world(position):
     print('Android network retry passed: the requested outer-world page loaded after reconnection.')
 
 
-def main(apk, check_network_retry, check_native_inner):
+def check_installed_version(expected):
+    info = adb('shell', 'dumpsys', 'package', APP_ID).decode()
+    version = re.search(r'versionName=(\S+)', info)
+    if not version or version.group(1) != expected:
+        raise RuntimeError(f'Expected installed Android version {expected}')
+
+
+def main(apk, check_network_retry, check_native_inner, check_native_outer):
     OUTPUT.mkdir(exist_ok=True)
     adb('shell', 'settings', 'put', 'secure', 'anr_show_background', '0')
+    if os.environ.get('CHECK_ANDROID_UPGRADE') == 'true':
+        adb('install', 'previous/rinspace-app-0.1.1.apk', timeout=90)
+        check_installed_version('0.1.1')
     adb('install', '-r', apk, timeout=90)
+    if os.environ.get('CHECK_ANDROID_UPGRADE') == 'true':
+        check_installed_version(json.loads(Path('app.json').read_text())['expo']['version'])
+        print('The signed Android APK upgraded the existing preview installation.', flush=True)
     adb('shell', 'am', 'start', '-W', '-n', f'{APP_ID}/.MainActivity')
     try:
         position = find_control(OUTER_SWITCH)
         if check_native_inner:
+            tap(find_control(ACCOUNT_DRAWER))
+            find_control(SIGN_IN)
+            capture('10-native-guest-drawer')
+            tap(find_control(ABOUT))
+            find_control(CHECK_UPDATES)
+            capture('11-native-app-updates')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            find_control(OUTER_SWITCH)
             post = find_control(set(), NATIVE_POST, retry_network=True)
             capture('01-inner')
             tap(post)
             find_control(CONVERSATION)
             find_control(set(), NATIVE_DETAIL)
             capture('06-native-thread')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            find_control(set(), NATIVE_POST)
+            tap(find_control(AUTHOR_PROFILE))
+            find_control(PROFILE)
+            tap(find_control(PROFILE_REPLIES, retry_network=True))
+            capture('09-native-profile-replies')
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             find_control(set(), NATIVE_POST)
             position = find_control(OUTER_SWITCH)
@@ -124,6 +165,34 @@ def main(apk, check_network_retry, check_native_inner):
             tap(position)
             find_control(OUTER_PAGE)
         capture('02-outer')
+        if check_native_outer:
+            card = find_control(set(), NATIVE_ARTICLE, retry_network=True)
+            tap(card)
+            find_control(ARTICLE)
+            find_control(set(), ARTICLE_BODY, retry_network=True)
+            capture('07-native-article')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            tap(find_control(ACCOUNT_DRAWER))
+            find_control(SIGN_IN)
+            tap(find_control(RECENT))
+            tap(find_control(set(), 'rinspace-recent-'))
+            find_control(set(), ARTICLE_BODY)
+            capture('12-native-recent-reading')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            tap(find_control(EDITOR))
+            title = find_control(ARTICLE_TITLE)
+            tap(title)
+            adb('shell', 'input', 'text', 'RinspaceNativeDraft')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            find_control(set(), NATIVE_ARTICLE)
+            tap(find_control(EDITOR))
+            find_control({'RinspaceNativeDraft'})
+            capture('08-native-draft-restored')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            find_control(set(), NATIVE_ARTICLE)
+            print('Native outer article and draft restore passed.', flush=True)
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         find_control(OUTER_SWITCH)
         capture('03-inner-after-back')
@@ -143,4 +212,9 @@ def main(apk, check_network_retry, check_native_inner):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], os.environ.get('CHECK_NETWORK_RETRY') == 'true', os.environ.get('CHECK_NATIVE_INNER') == 'true')
+    main(
+        sys.argv[1],
+        os.environ.get('CHECK_NETWORK_RETRY') == 'true',
+        os.environ.get('CHECK_NATIVE_INNER') == 'true',
+        os.environ.get('CHECK_NATIVE_OUTER') == 'true',
+    )

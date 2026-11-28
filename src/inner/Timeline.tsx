@@ -1,30 +1,37 @@
+import type { ReactElement } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { readPublicCache, writePublicCache } from '../publicCache';
 import { ApiError, mergeStatuses, timeline } from './api';
-import type { Feed, Status } from './api';
+import type { StatusFeed, Status } from './api';
 import { Post } from './Post';
 import { Feedback, t, usePalette } from './ui';
 
-export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto, posted, reauthenticate }: {
+export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto, posted, accountId, requireAccount, reauthenticate, header }: {
   active: boolean;
-  feed: Feed;
+  header?: ReactElement;
+  feed: StatusFeed;
   token?: string;
   onOpen: (id: string) => void;
   onReply: (status: Status) => void;
   onLink: (url: string) => void;
   onPhoto: (url: string, description?: string) => void;
   posted?: Status;
+  accountId?: string;
+  requireAccount: () => void;
   reauthenticate: () => void;
 }) {
   const palette = usePalette();
   const [items, setItems] = useState<Status[]>([]);
-  const [loading, setLoading] = useState<'replace' | 'append' | null>(null);
+  const [loading, setLoading] = useState<'replace' | 'append' | null>('replace');
   const [failure, setFailure] = useState<'replace' | 'append' | 'login' | null>(null);
   const cursor = useRef<string | undefined>(undefined);
   const offset = useRef(0);
   const more = useRef(true);
   const current = useRef<AbortController | null>(null);
+  const cacheKey = typeof feed === 'string' ? `inner-feed:${feed}` : feed.kind === 'profile'
+    ? `inner-profile:${feed.id}:${feed.view}` : `inner-topic:${feed.name}`;
   const initialized = useRef(false);
 
   const load = useCallback(async (mode: 'replace' | 'append') => {
@@ -35,16 +42,26 @@ export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto
     setLoading(mode);
     setFailure(null);
     try {
+      const canCache = !token && feed !== 'following';
+      if (mode === 'replace' && !cursor.current && canCache) {
+        const saved = await readPublicCache<Status[]>(cacheKey);
+        if (request.signal.aborted) return;
+        if (saved) setItems(saved);
+      }
       const page = await timeline(feed, mode === 'append' ? cursor.current : undefined, request.signal, token);
       if (request.signal.aborted) return;
       offset.current = (mode === 'replace' ? 0 : offset.current) + page.length;
       const next = feed === 'trending' ? String(offset.current) : page.at(-1)?.id;
       more.current = page.length > 0 && next !== (mode === 'append' ? cursor.current : undefined);
       cursor.current = next;
+      if (canCache && mode === 'replace') {
+        const visible = page.filter(status => status.visibility === 'public' && (!status.reblog || status.reblog.visibility === 'public'));
+        void writePublicCache(cacheKey, visible);
+      }
       setItems(previous => mergeStatuses(mode === 'append' ? previous : [], page));
     } catch (error) {
       if (!request.signal.aborted) {
-        console.warn('[Rinspace] Timeline failed', feed, error instanceof Error ? error.message : 'Unknown error');
+        console.warn('[Rinspace] Timeline failed', typeof feed === 'string' ? feed : feed.kind, error instanceof Error ? error.message : 'Unknown error');
         setFailure(error instanceof ApiError && error.status === 401 && token ? 'login' : mode);
       }
     } finally {
@@ -53,7 +70,7 @@ export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto
         setLoading(null);
       }
     }
-  }, [feed, token]);
+  }, [cacheKey, feed, token]);
 
   useEffect(() => {
     if (active && !initialized.current) {
@@ -78,10 +95,11 @@ export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto
     <View style={[StyleSheet.absoluteFill, !active && styles.hidden]} pointerEvents={active ? 'auto' : 'none'} importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
       <FlatList
         data={items}
+        ListHeaderComponent={header}
         keyExtractor={item => item.id}
-        renderItem={({ item }) => <Post item={item} onOpen={onOpen} onReply={onReply} onLink={onLink} onPhoto={onPhoto} />}
+        renderItem={({ item }) => <Post item={item} onOpen={onOpen} onReply={onReply} onLink={onLink} onPhoto={onPhoto} accountId={accountId} token={token} requireAccount={requireAccount} />}
         onRefresh={() => void load('replace')}
-        refreshing={items.length > 0 && loading === 'replace'}
+        refreshing={loading === 'replace' && (items.length > 0 || Boolean(header)) && Boolean(current.current)}
         onEndReachedThreshold={0.4}
         onEndReached={() => { if (active && !failure) void load('append'); }}
         ListEmptyComponent={loading ? <Feedback loading /> : !failure ? <Feedback message={t('这里还没有推文', 'No posts yet')} /> : undefined}
@@ -94,10 +112,10 @@ export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto
   );
 }
 
-export function FeedTabs({ tabs, selected, onSelect }: {
-  tabs: { key: Feed; text: string }[];
-  selected: Feed;
-  onSelect: (feed: Feed) => void;
+export function FeedTabs<K extends string>({ tabs, selected, onSelect }: {
+  tabs: { key: K; text: string }[];
+  selected: K;
+  onSelect: (feed: K) => void;
 }) {
   const palette = usePalette();
   return (

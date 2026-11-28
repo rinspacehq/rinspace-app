@@ -2,16 +2,61 @@
   "expo": {
     "name": "芥子环",
     "slug": "rinspace-app",
-    "version": "0.1.1",
+    "version": "0.2.0",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.rinspace.app",
-      "versionCode": 2
+      "versionCode": 3,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "host": "rinspace.com",
+              "scheme": "https",
+              "pathPrefix": "/a/"
+            },
+            {
+              "host": "rinspace.com",
+              "scheme": "https",
+              "pathPrefix": "/p/"
+            },
+            {
+              "host": "rinspace.com",
+              "scheme": "https",
+              "pathPrefix": "/books/"
+            },
+            {
+              "host": "rinspace.com",
+              "scheme": "https",
+              "pathPrefix": "/announcements/"
+            },
+            {
+              "host": "rinspace.com",
+              "scheme": "https",
+              "pathPrefix": "/questions/"
+            },
+            {
+              "host": "rinspace.com",
+              "scheme": "https",
+              "pathPrefix": "/discussions/"
+            }
+          ]
+        }
+      ]
     },
     "ios": {
       "bundleIdentifier": "com.rinspace.app",
       "buildNumber": "1",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "associatedDomains": [
+        "applinks:rinspace.com"
+      ]
     },
     "icon": "./assets/icon.png",
     "scheme": "com.rinspace.app",
@@ -24,7 +69,16 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "replies"
+        }
       ]
-    ]
+    ],
+    "extra": {
+      "androidReleaseChannel": "preview"
+    }
   }
 }

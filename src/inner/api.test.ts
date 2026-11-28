@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { callbackCode, request, timeline } from './api.ts';
+import { callbackCode, request, searchInner, timeline } from './api.ts';
 
 test('accepts only the exact app callback with the matching, unique OAuth state and code', () => {
   const valid = 'com.rinspace.app://oauth?code=fixture-code&state=fixture-state';
@@ -30,9 +30,29 @@ test('keeps requests on Rinspace and uses the cursor appropriate to each timelin
   await timeline('trending', '20');
   await timeline('live', '121');
   await timeline('following', '155', undefined, 'test-token');
+  await timeline({ kind: 'profile', id: '207', view: 'posts' });
+  await timeline({ kind: 'profile', id: '207', view: 'media' }, '125');
+  await timeline({ kind: 'tag', name: '数学' });
   assert.deepEqual(paths, [
     '/api/v1/trends/statuses?limit=20&offset=20',
     '/api/v1/timelines/public?limit=20&local=true&max_id=121',
     '/api/v1/timelines/home?limit=20&max_id=155',
+    '/api/v1/accounts/207/statuses?limit=20&exclude_replies=true',
+    '/api/v1/accounts/207/statuses?limit=20&max_id=125&only_media=true',
+    '/api/v1/timelines/tag/%E6%95%B0%E5%AD%A6?limit=20&local=true',
   ]);
+});
+
+test('passes the signed-in session to search and keeps keyword and scope on Rinspace', async context => {
+  const result = { accounts: [], statuses: [], hashtags: [] };
+  context.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    const path = new URL(url);
+    assert.equal(path.origin, 'https://rinspace.com');
+    assert.equal(path.pathname, '/api/v2/search');
+    assert.equal(path.searchParams.get('q'), '#芥子环 & 主题');
+    assert.equal(path.searchParams.get('resolve'), 'false');
+    assert.equal(new Headers(options.headers).get('Authorization'), 'Bearer fixture');
+    return Response.json(result);
+  });
+  assert.deepEqual(await searchInner('#芥子环 & 主题', undefined, 'fixture'), result);
 });

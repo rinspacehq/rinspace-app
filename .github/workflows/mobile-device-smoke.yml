@@ -23,6 +23,14 @@ name: Mobile device smoke
         description: Check the native post list, conversation and Android Back
         type: boolean
         default: false
+      check_android_upgrade:
+        description: Verify an in-place update from the previous public Android preview
+        type: boolean
+        default: false
+      check_native_outer:
+        description: Check the native reader, reading history and restored draft
+        type: boolean
+        default: false
       run_android:
         description: Run the Android emulator smoke test
         type: boolean
@@ -86,6 +94,14 @@ jobs:
           mkdir -p device-evidence
           jq -n --arg source "$source_commit" --arg run "$BUILD_RUN" --arg sha256 "$APK_SHA256" \
             '{source: $source, buildRun: $run, apkSha256: $sha256}' > device-evidence/android-source.json
+      - name: Download the prior official preview for the upgrade test
+        if: inputs.check_android_upgrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v0.1.1-preview.1 --repo "$GITHUB_REPOSITORY" --pattern 'rinspace-app-0.1.1.apk' --dir previous
+          printf '%s  %s\n' 05b5f80d0224d12652801c0d1c5a56c31df68cec3eda103f0d87314fc98182f6 previous/rinspace-app-0.1.1.apk | sha256sum --check
       - name: Allow emulator acceleration when the runner provides KVM
         run: |
           if [[ -c /dev/kvm ]]; then
@@ -98,6 +114,8 @@ jobs:
         env:
           CHECK_NETWORK_RETRY: ${{ inputs.check_android_retry }}
           CHECK_NATIVE_INNER: ${{ inputs.check_native_inner }}
+          CHECK_NATIVE_OUTER: ${{ inputs.check_native_outer }}
+          CHECK_ANDROID_UPGRADE: ${{ inputs.check_android_upgrade }}
         with:
           api-level: 35
           target: google_apis

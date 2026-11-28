@@ -1,51 +1,45 @@
 import Feather from '@expo/vector-icons/Feather';
-import { parseDocument } from 'htmlparser2';
-import type { ReactNode } from 'react';
-import { useMemo, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Image, Share, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { secureUrl, statusContent } from './api';
 import type { Status } from './api';
 import { t, usePalette } from './ui';
+import { siteOrigin } from '../navigation';
+import { PostText } from './PostText';
+import { useReactions } from './useReactions';
 
 const timestamp = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
-type HtmlNode = ReturnType<typeof parseDocument>['children'][number];
-
-function renderNode(node: HtmlNode, key: string, onLink: (url: string) => void, accent: string): ReactNode {
-  if (node.type === 'text') return node.data;
-  if (node.type !== 'tag') return null;
-  if (node.name === 'br') return '\n';
-  if ((node.attribs.class ?? '').split(' ').includes('invisible')) return null;
-  const children = node.children.map((child, index) => renderNode(child, `${key}.${index}`, onLink, accent));
-  if (node.name === 'a') {
-    const url = secureUrl(node.attribs.href);
-    if (url) return <Text key={key} accessibilityRole="link" style={{ color: accent }} onPress={() => onLink(url)}>{children}</Text>;
-  }
-  if (node.name === 'strong' || node.name === 'b') return <Text key={key} style={{ fontWeight: '700' }}>{children}</Text>;
-  if (node.name === 'em' || node.name === 'i') return <Text key={key} style={{ fontStyle: 'italic' }}>{children}</Text>;
-  if (node.name === 'img') return node.attribs.alt ?? '';
-  return <Text key={key}>{children}{node.name === 'p' || node.name === 'li' || node.name === 'blockquote' ? '\n' : ''}</Text>;
-}
-
-export function Post({ item, onOpen, onReply, onLink, onPhoto, detail }: {
+export function Post({ item, onOpen, onReply, onLink, onPhoto, detail, token, accountId, requireAccount }: {
   item: Status;
   onOpen?: (id: string) => void;
   onReply: (status: Status) => void;
   onLink: (url: string) => void;
   onPhoto: (url: string, description?: string) => void;
   detail?: boolean;
+  token?: string;
+  accountId?: string;
+  requireAccount?: () => void;
 }) {
   const palette = usePalette();
   const status = statusContent(item);
+  const { reaction, busy, toggle } = useReactions(status, accountId, token);
   const [revealed, setRevealed] = useState(false);
   const [showMedia, setShowMedia] = useState(false);
-  const html = useMemo(() => parseDocument(status.content).children, [status.content]);
+  const profileUrl = `${siteOrigin}/@${encodeURIComponent(status.account.acct)}?world=inner`;
   const avatar = secureUrl(status.account.avatar_static);
   const collapsed = status.spoiler_text && !revealed;
   const quote = status.quote?.quoted_status;
   const date = timestamp.format(new Date(status.created_at));
-  const permalink = secureUrl(status.url);
+  const shareUrl = status.visibility === 'public' || status.visibility === 'unlisted' ? `${siteOrigin}/p/${status.id}` : undefined;
+  function react(action: 'favourite' | 'reblog' | 'bookmark') {
+    if (!token) {
+      requireAccount?.();
+      return;
+    }
+    void toggle(action).catch(() => Alert.alert(t('暂时无法更新推文，请重试', 'Couldn’t update this post. Try again.')));
+  }
 
   return (
     <View style={[styles.post, { backgroundColor: palette.surface, borderBottomColor: palette.line }]}>
@@ -53,17 +47,23 @@ export function Post({ item, onOpen, onReply, onLink, onPhoto, detail }: {
         <Feather name="repeat" size={14} /> {t(`${item.account.display_name || item.account.acct} 转发了`, `${item.account.display_name || item.account.acct} boosted`)}
       </Text>}
       <View style={styles.row}>
-        {avatar ? <Image source={{ uri: avatar }} style={styles.avatar} /> : <View style={[styles.avatar, { backgroundColor: palette.line }]} />}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('查看作者主页', 'View author profile')} hitSlop={4}
+          onPress={() => onLink(profileUrl)}>
+          {avatar ? <Image source={{ uri: avatar }} style={styles.avatar} /> : <View style={[styles.avatar, { backgroundColor: palette.line }]} />}
+        </Pressable>
         <View style={styles.body}>
-          <Pressable accessibilityRole={onOpen ? 'button' : undefined} onPress={onOpen ? () => onOpen(status.id) : undefined}
-            testID={onOpen ? `rinspace-open-status-${status.id}` : detail ? `rinspace-current-status-${status.id}` : undefined}
-            style={styles.author}>
-            <View style={{ flex: 1 }}>
+          <View style={styles.author}>
+            <Pressable accessibilityRole="button" onPress={() => onLink(profileUrl)} style={styles.accountName}>
               <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>{status.account.display_name || status.account.acct}</Text>
               <Text numberOfLines={1} style={{ color: palette.secondary }}>@{status.account.acct}</Text>
-            </View>
-            <Text style={{ color: palette.secondary, fontSize: 12 }}>{date}</Text>
-          </Pressable>
+            </Pressable>
+            <Pressable accessibilityRole={onOpen ? 'button' : undefined} onPress={onOpen ? () => onOpen(status.id) : undefined}
+              accessibilityLabel={onOpen ? t('打开会话', 'Open conversation') : undefined}
+              testID={onOpen ? `rinspace-open-status-${status.id}` : detail ? `rinspace-current-status-${status.id}` : undefined}
+              style={styles.timestamp}>
+              <Text style={{ color: palette.secondary, fontSize: 12 }}>{date}</Text>
+            </Pressable>
+          </View>
           {status.spoiler_text ? (
             <Pressable onPress={() => setRevealed(!revealed)} accessibilityRole="button" style={styles.textAction}>
               <Text style={{ color: palette.text }}>{status.spoiler_text}</Text>
@@ -71,10 +71,9 @@ export function Post({ item, onOpen, onReply, onLink, onPhoto, detail }: {
             </Pressable>
           ) : null}
           {!collapsed && <>
-            {html.length > 0 && <Text selectable={detail} onPress={onOpen ? () => onOpen(status.id) : undefined}
-              style={[styles.content, { color: palette.text }]} numberOfLines={detail ? undefined : 12}>
-              {html.map((node, index) => renderNode(node, String(index), onLink, palette.accent))}
-            </Text>}
+            {status.content ? <PostText html={status.content} onLink={onLink} selectable={detail}
+              onPress={onOpen ? () => onOpen(status.id) : undefined} style={styles.content}
+              numberOfLines={detail ? undefined : 12} /> : null}
             {status.poll?.options.map((option, index) => <Text key={index}
               style={[styles.quote, { color: palette.text, borderColor: palette.line }]}>{option.title}</Text>)}
             {quote && onOpen && <Pressable accessibilityRole="button" onPress={() => onOpen(quote.id)}
@@ -109,15 +108,27 @@ export function Post({ item, onOpen, onReply, onLink, onPhoto, detail }: {
               <Feather name="message-circle" size={17} color={palette.accent} />
               <Text style={{ color: palette.secondary }}>{status.replies_count || ''}</Text>
             </Pressable>
-            <Text accessibilityLabel={t(`${status.reblogs_count} 次转发`, `${status.reblogs_count} boosts`)} style={{ color: palette.secondary }}>
-              <Feather name="repeat" size={16} /> {status.reblogs_count || ''}
-            </Text>
-            <Text accessibilityLabel={t(`${status.favourites_count} 次喜欢`, `${status.favourites_count} favourites`)} style={{ color: palette.secondary }}>
-              <Feather name="heart" size={16} /> {status.favourites_count || ''}
-            </Text>
-            {permalink && <Pressable accessibilityRole="link" accessibilityLabel={t('在网页查看', 'Open on the web')}
-              style={styles.metric} onPress={() => onLink(permalink)}>
-              <Feather name="external-link" size={16} color={palette.secondary} />
+            {shareUrl && <Pressable accessibilityRole="button" accessibilityLabel={t('转发', 'Boost')}
+              accessibilityState={{ selected: reaction.reblogged === true, disabled: busy }} disabled={busy}
+              style={styles.metric} onPress={() => react('reblog')}>
+              <Feather name="repeat" size={17} color={reaction.reblogged ? palette.accent : palette.secondary} />
+              <Text style={{ color: palette.secondary }}>{reaction.reblogs_count || ''}</Text>
+            </Pressable>}
+            <Pressable accessibilityRole="button" accessibilityLabel={t('喜欢', 'Favourite')}
+              accessibilityState={{ selected: reaction.favourited === true, disabled: busy }} disabled={busy}
+              style={styles.metric} onPress={() => react('favourite')}>
+              <Feather name="heart" size={17} color={reaction.favourited ? palette.accent : palette.secondary} />
+              <Text style={{ color: palette.secondary }}>{reaction.favourites_count || ''}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('收藏', 'Bookmark')}
+              accessibilityState={{ selected: reaction.bookmarked === true, disabled: busy }} disabled={busy}
+              style={styles.metric} onPress={() => react('bookmark')}>
+              <Feather name="bookmark" size={17} color={reaction.bookmarked ? palette.accent : palette.secondary} />
+            </Pressable>
+            {shareUrl && <Pressable accessibilityRole="button" accessibilityLabel={t('分享', 'Share')}
+              style={styles.metric} onPress={() => { void Share.share({ message: shareUrl }).catch(() => undefined); }}
+              >
+              <Feather name="share" size={16} color={palette.secondary} />
             </Pressable>}
           </View>
         </View>
@@ -132,6 +143,8 @@ const styles = StyleSheet.create({
   avatar: { width: 40, height: 40, borderRadius: 20 },
   body: { flex: 1, minWidth: 0 },
   author: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
+  accountName: { flex: 1, minWidth: 0 },
+  timestamp: { minWidth: 44, minHeight: 44, alignItems: 'flex-end' },
   name: { fontSize: 15, fontWeight: '700' },
   content: { marginTop: 7, fontSize: 16, lineHeight: 24 },
   textAction: { minHeight: 42, justifyContent: 'center', gap: 5 },

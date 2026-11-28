@@ -9,16 +9,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DrawerAccount } from './accountDrawerBridge';
 
 const labels = {
-  zh: { title: '个人账户', close: '关闭', profile: '个人主页', bookmarks: '收藏', writing: '创作中心', wallet: '钱包', settings: '设置', signOut: '退出登录', confirmSignOut: '退出当前账户？', cancel: '取消' },
-  en: { title: 'Your account', close: 'Close', profile: 'Profile', bookmarks: 'Bookmarks', writing: 'Creator center', wallet: 'Wallet', settings: 'Settings', signOut: 'Sign out', confirmSignOut: 'Sign out of this account?', cancel: 'Cancel' },
+  zh: { title: '个人账户', signIn: '登录', app: '关于 App', update: '可用更新', recent: '最近阅读', close: '关闭', profile: '个人主页', bookmarks: '收藏', writing: '创作中心', wallet: '钱包', settings: '设置', signOut: '退出登录', confirmSignOut: '退出当前账户？', cancel: '取消' },
+  en: { title: 'Your account', signIn: 'Sign in', app: 'About the app', update: 'Update available', recent: 'Recently read', close: 'Close', profile: 'Profile', bookmarks: 'Bookmarks', writing: 'Creator center', wallet: 'Wallet', settings: 'Settings', signOut: 'Sign out', confirmSignOut: 'Sign out of this account?', cancel: 'Cancel' },
 };
 
 const light = { panel: '#f5f7fa', text: '#293a4d', secondary: '#526477', accent: '#295575', divider: '#d7e0e8', pressed: '#e4ebf2' };
 const dark = { panel: '#0b1218', text: '#e6edf5', secondary: '#a5b5c5', accent: '#b3d3f2', divider: '#344352', pressed: '#263645' };
 
-export type DrawerAction = { type: 'close' } | { type: 'sign-out' } | { type: 'navigate'; path: string };
+export type DrawerAction = { type: 'close' | 'sign-out' | 'sign-in' | 'app-info' | 'recent' } | { type: 'navigate'; path: string };
+type Guest = Pick<DrawerAccount, 'dark' | 'language'>;
 
-export function AccountDrawer({ account, onAction }: { account: DrawerAccount; onAction: (action: DrawerAction) => void }) {
+type AppDrawer = { recent?: boolean; update?: string };
+
+export function AccountDrawer({ account, app, onAction }: { account: DrawerAccount | Guest; app?: AppDrawer; onAction: (action: DrawerAction) => void }) {
   const theme = account.dark ? dark : light;
   const copy = labels[account.language];
   const { width } = useWindowDimensions();
@@ -50,13 +53,14 @@ export function AccountDrawer({ account, onAction }: { account: DrawerAccount; o
     }).start(({ finished }) => { if (finished) onAction(action); });
   }
 
-  const inner = Boolean(account.handle);
-  const links = [
-    { label: copy.profile, path: account.profilePath },
+  const signedIn = 'profilePath' in account ? account : undefined;
+  const inner = Boolean(signedIn?.handle);
+  const links = signedIn ? [
+    { label: copy.profile, path: signedIn.profilePath },
     inner ? { label: copy.bookmarks, path: '/bookmarks?world=inner' } : { label: copy.wallet, path: '/wallet' },
     { label: copy.writing, path: '/creator' },
     { label: copy.settings, path: inner ? '/settings/preferences/appearance?world=inner' : '/settings' },
-  ];
+  ] : [];
 
   return (
     <Modal
@@ -92,18 +96,21 @@ export function AccountDrawer({ account, onAction }: { account: DrawerAccount; o
             </Pressable>
           </View>
           <ScrollView>
-            <View style={[styles.identity, { borderBottomColor: theme.divider }]}>
+            {signedIn && <View style={[styles.identity, { borderBottomColor: theme.divider }]}>
               <View accessible={false} style={[styles.avatar, { backgroundColor: theme.pressed }]}>
-                {account.avatar && !avatarFailed ? (
-                  <Image source={{ uri: account.avatar }} style={styles.avatarImage} onError={() => setAvatarFailed(true)} />
+                {signedIn.avatar && !avatarFailed ? (
+                  <Image source={{ uri: signedIn.avatar }} style={styles.avatarImage} onError={() => setAvatarFailed(true)} />
                 ) : (
-                  <Text style={[styles.initial, { color: theme.accent }]}>{Array.from(account.name)[0].toUpperCase()}</Text>
+                  <Text style={[styles.initial, { color: theme.accent }]}>{Array.from(signedIn.name)[0].toUpperCase()}</Text>
                 )}
               </View>
-              <Text numberOfLines={2} style={[styles.name, { color: theme.text }]}>{account.name}</Text>
-              {account.handle ? <Text numberOfLines={1} style={[styles.handle, { color: theme.secondary }]}>@{account.handle}</Text> : null}
-            </View>
+              <Text numberOfLines={2} style={[styles.name, { color: theme.text }]}>{signedIn.name}</Text>
+              {signedIn.handle ? <Text numberOfLines={1} style={[styles.handle, { color: theme.secondary }]}>@{signedIn.handle}</Text> : null}
+            </View>}
             <View style={styles.links}>
+              {!signedIn && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'sign-in' })} style={styles.link}>
+                <Text style={[styles.linkText, { color: theme.accent }]}>{copy.signIn}</Text>
+              </Pressable>}
               {links.map(link => (
                 <Pressable
                   accessibilityRole="link"
@@ -114,8 +121,15 @@ export function AccountDrawer({ account, onAction }: { account: DrawerAccount; o
                   <Text style={[styles.linkText, { color: theme.text }]}>{link.label}</Text>
                 </Pressable>
               ))}
+              {app?.recent && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'recent' })} style={styles.link}>
+                <Text style={[styles.linkText, { color: theme.text }]}>{copy.recent}</Text>
+              </Pressable>}
+              {app && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'app-info' })} style={styles.link}>
+                <Text style={[styles.linkText, { color: theme.text }]}>{copy.app}</Text>
+                {app.update && <Text style={{ color: theme.accent, marginTop: 3 }}>{copy.update} {app.update}</Text>}
+              </Pressable>}
             </View>
-            <View style={[styles.footer, { borderTopColor: theme.divider }]}>
+            {signedIn && <View style={[styles.footer, { borderTopColor: theme.divider }]}>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => Alert.alert(copy.confirmSignOut, undefined, [
@@ -126,7 +140,7 @@ export function AccountDrawer({ account, onAction }: { account: DrawerAccount; o
               >
                 <Text style={[styles.closeText, { color: theme.secondary }]}>{copy.signOut}</Text>
               </Pressable>
-            </View>
+            </View>}
           </ScrollView>
         </Animated.View>
       </View>

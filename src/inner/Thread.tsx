@@ -11,9 +11,11 @@ interface Context {
   descendants: Status[];
 }
 
-export function Thread({ id, token, reply, open, link, photo, posted }: {
+export function Thread({ id, token, accountId, requireAccount, reply, open, link, photo, posted }: {
   id: string;
   token?: string;
+  accountId?: string;
+  requireAccount?: () => void;
   reply: (status: Status) => void;
   open: (id: string) => void;
   link: (url: string) => void;
@@ -54,7 +56,7 @@ export function Thread({ id, token, reply, open, link, photo, posted }: {
       key={id}
       data={items}
       keyExtractor={item => item.id}
-      renderItem={({ item }) => <Post item={item} detail={item.id === id} onOpen={item.id === id ? undefined : open} onReply={reply} onLink={link} onPhoto={photo} />}
+      renderItem={({ item }) => <Post item={item} detail={item.id === id} onOpen={item.id === id ? undefined : open} onReply={reply} onLink={link} onPhoto={photo} token={token} accountId={accountId} requireAccount={requireAccount} />}
       ListHeaderComponent={context.ancestors.length > 0 && !showAncestors ? (
         <View style={{ padding: 12 }}>
           <Action label={t('查看上文', 'Show earlier posts')} onPress={() => setShowAncestors(true)} />

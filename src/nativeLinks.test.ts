@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { nativeTarget } from './nativeLinks.ts';
+
+test('maps published articles and exact Mastodon snowflake IDs to native screens', () => {
+  assert.deepEqual(nativeTarget('https://rinspace.com/a/279/existence-and-density-of-typical-hodge-loci'), { screen: 'Article', id: '279' });
+  assert.deepEqual(nativeTarget('https://rinspace.com/p/115575026301880524'), { screen: 'Thread', id: '115575026301880524' });
+  assert.deepEqual(nativeTarget('https://rinspace.com/?world=inner'), { screen: 'Home', world: 'inner' });
+});
+
+test('ignores app authorization callbacks, off-site URLs and unclassified paths', () => {
+  for (const url of [
+    'com.rinspace.app://identity?code=sample', 'https://outside.example/a/279',
+    'https://user@rinspace.com/p/9', 'http://rinspace.com/p/9', 'https://rinspace.com/p/09',
+    'https://rinspace.com/a/279/slug/unexpected', 'https://rinspace.com/local-client/authorize',
+  ]) assert.equal(nativeTarget(url), undefined, url);
+});
+
+test('only routes explicit inner profiles and topics into their native screens', () => {
+  assert.deepEqual(nativeTarget('https://rinspace.com/@lunifans?world=inner'), { screen: 'Profile', acct: 'lunifans' });
+  assert.deepEqual(nativeTarget('https://rinspace.com/@alice%40example.org?world=inner'), { screen: 'Profile', acct: 'alice@example.org' });
+  assert.deepEqual(nativeTarget('https://rinspace.com/tags/芥子环?world=inner'), { screen: 'InnerTopic', name: '芥子环' });
+  for (const path of ['/tags/芥子环', '/@lunifans?world=outer', '/@alice%2Fbob?world=inner',
+    '/tags/hi%2Fthere?world=inner', '/tags/%ZZ?world=inner']) {
+    assert.equal(nativeTarget(`https://rinspace.com${path}`), undefined, path);
+  }
+});

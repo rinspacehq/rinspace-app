@@ -7,8 +7,8 @@ import { siteOrigin } from '../navigation';
 import { ApiError, callbackCode, oauthRedirect, postJson, request, scopes } from './api';
 import type { Account, AppRegistration } from './api';
 
-const registrationKey = 'rinspace.inner.app.v1';
-const tokenKey = 'rinspace.inner.token.v1';
+const registrationKey = 'rinspace.inner.app.v3';
+const tokenKey = 'rinspace.inner.token.v3';
 const storageOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 const accountPath = '/api/v1/accounts/verify_credentials';
 
