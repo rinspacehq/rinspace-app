@@ -1,0 +1,156 @@
+import Feather from '@expo/vector-icons/Feather';
+import { useState } from 'react';
+import { Alert, Image, Share, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { secureUrl, statusContent } from './api';
+import type { Status } from './api';
+import { t, usePalette } from './ui';
+import { siteOrigin } from '../navigation';
+import { PostText } from './PostText';
+import { useReactions } from './useReactions';
+
+const timestamp = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+
+export function Post({ item, onOpen, onReply, onLink, onPhoto, detail, token, accountId, requireAccount }: {
+  item: Status;
+  onOpen?: (id: string) => void;
+  onReply: (status: Status) => void;
+  onLink: (url: string) => void;
+  onPhoto: (url: string, description?: string) => void;
+  detail?: boolean;
+  token?: string;
+  accountId?: string;
+  requireAccount?: () => void;
+}) {
+  const palette = usePalette();
+  const status = statusContent(item);
+  const { reaction, busy, toggle } = useReactions(status, accountId, token);
+  const [revealed, setRevealed] = useState(false);
+  const [showMedia, setShowMedia] = useState(false);
+  const profileUrl = `${siteOrigin}/@${encodeURIComponent(status.account.acct)}?world=inner`;
+  const avatar = secureUrl(status.account.avatar_static);
+  const collapsed = status.spoiler_text && !revealed;
+  const quote = status.quote?.quoted_status;
+  const date = timestamp.format(new Date(status.created_at));
+  const shareUrl = status.visibility === 'public' || status.visibility === 'unlisted' ? `${siteOrigin}/p/${status.id}` : undefined;
+  function react(action: 'favourite' | 'reblog' | 'bookmark') {
+    if (!token) {
+      requireAccount?.();
+      return;
+    }
+    void toggle(action).catch(() => Alert.alert(t('暂时无法更新推文，请重试', 'Couldn’t update this post. Try again.')));
+  }
+
+  return (
+    <View style={[styles.post, { backgroundColor: palette.surface, borderBottomColor: palette.line }]}>
+      {item.reblog && <Text style={{ color: palette.secondary, fontSize: 13, marginBottom: 6 }}>
+        <Feather name="repeat" size={14} /> {t(`${item.account.display_name || item.account.acct} 转发了`, `${item.account.display_name || item.account.acct} boosted`)}
+      </Text>}
+      <View style={styles.row}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('查看作者主页', 'View author profile')} hitSlop={4}
+          onPress={() => onLink(profileUrl)}>
+          {avatar ? <Image source={{ uri: avatar }} style={styles.avatar} /> : <View style={[styles.avatar, { backgroundColor: palette.line }]} />}
+        </Pressable>
+        <View style={styles.body}>
+          <View style={styles.author}>
+            <Pressable accessibilityRole="button" onPress={() => onLink(profileUrl)} style={styles.accountName}>
+              <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>{status.account.display_name || status.account.acct}</Text>
+              <Text numberOfLines={1} style={{ color: palette.secondary }}>@{status.account.acct}</Text>
+            </Pressable>
+            <Pressable accessibilityRole={onOpen ? 'button' : undefined} onPress={onOpen ? () => onOpen(status.id) : undefined}
+              accessibilityLabel={onOpen ? t('打开会话', 'Open conversation') : undefined}
+              testID={onOpen ? `rinspace-open-status-${status.id}` : detail ? `rinspace-current-status-${status.id}` : undefined}
+              style={styles.timestamp}>
+              <Text style={{ color: palette.secondary, fontSize: 12 }}>{date}</Text>
+            </Pressable>
+          </View>
+          {status.spoiler_text ? (
+            <Pressable onPress={() => setRevealed(!revealed)} accessibilityRole="button" style={styles.textAction}>
+              <Text style={{ color: palette.text }}>{status.spoiler_text}</Text>
+              <Text style={{ color: palette.accent, fontWeight: '600' }}>{revealed ? t('收起', 'Hide') : t('查看内容', 'Show content')}</Text>
+            </Pressable>
+          ) : null}
+          {!collapsed && <>
+            {status.content ? <PostText html={status.content} onLink={onLink} selectable={detail}
+              onPress={onOpen ? () => onOpen(status.id) : undefined} style={styles.content}
+              numberOfLines={detail ? undefined : 12} /> : null}
+            {status.poll?.options.map((option, index) => <Text key={index}
+              style={[styles.quote, { color: palette.text, borderColor: palette.line }]}>{option.title}</Text>)}
+            {quote && onOpen && <Pressable accessibilityRole="button" onPress={() => onOpen(quote.id)}
+              style={[styles.quote, { borderColor: palette.line }]}>
+              <Text style={{ color: palette.accent }}>{t('查看引用推文', 'View quoted post')} · @{quote.account.acct}</Text>
+            </Pressable>}
+            {status.sensitive && status.media_attachments.length > 0 && !showMedia ? (
+              <Pressable accessibilityRole="button" onPress={() => setShowMedia(true)} style={styles.textAction}>
+                <Text style={{ color: palette.accent }}>{t('显示敏感媒体', 'Show sensitive media')}</Text>
+              </Pressable>
+            ) : (
+              <View style={status.media_attachments.length ? styles.media : undefined}>
+                {status.media_attachments.map(media => {
+                  const thumb = secureUrl(media.preview_url ?? media.url);
+                  const original = secureUrl(media.url);
+                  if (!original) return null;
+                  return (
+                    <Pressable key={media.id} accessibilityRole="button"
+                      accessibilityLabel={media.description || t('打开媒体', 'Open media')}
+                      onPress={() => media.type === 'image' ? onPhoto(original, media.description ?? undefined) : onLink(original)}
+                      style={[styles.mediaTile, { backgroundColor: palette.background }]}>
+                      {thumb ? <Image resizeMode="cover" source={{ uri: thumb }} style={StyleSheet.absoluteFill} /> : null}
+                      {media.type !== 'image' && <Feather name="play-circle" size={30} color="#fff" />}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          </>}
+          <View style={styles.actions}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('回复', 'Reply')} onPress={() => onReply(status)} style={styles.metric}>
+              <Feather name="message-circle" size={17} color={palette.accent} />
+              <Text style={{ color: palette.secondary }}>{status.replies_count || ''}</Text>
+            </Pressable>
+            {shareUrl && <Pressable accessibilityRole="button" accessibilityLabel={t('转发', 'Boost')}
+              accessibilityState={{ selected: reaction.reblogged === true, disabled: busy }} disabled={busy}
+              style={styles.metric} onPress={() => react('reblog')}>
+              <Feather name="repeat" size={17} color={reaction.reblogged ? palette.accent : palette.secondary} />
+              <Text style={{ color: palette.secondary }}>{reaction.reblogs_count || ''}</Text>
+            </Pressable>}
+            <Pressable accessibilityRole="button" accessibilityLabel={t('喜欢', 'Favourite')}
+              accessibilityState={{ selected: reaction.favourited === true, disabled: busy }} disabled={busy}
+              style={styles.metric} onPress={() => react('favourite')}>
+              <Feather name="heart" size={17} color={reaction.favourited ? palette.accent : palette.secondary} />
+              <Text style={{ color: palette.secondary }}>{reaction.favourites_count || ''}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('收藏', 'Bookmark')}
+              accessibilityState={{ selected: reaction.bookmarked === true, disabled: busy }} disabled={busy}
+              style={styles.metric} onPress={() => react('bookmark')}>
+              <Feather name="bookmark" size={17} color={reaction.bookmarked ? palette.accent : palette.secondary} />
+            </Pressable>
+            {shareUrl && <Pressable accessibilityRole="button" accessibilityLabel={t('分享', 'Share')}
+              style={styles.metric} onPress={() => { void Share.share({ message: shareUrl }).catch(() => undefined); }}
+              >
+              <Feather name="share" size={16} color={palette.secondary} />
+            </Pressable>}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  post: { paddingHorizontal: 14, paddingTop: 13, borderBottomWidth: StyleSheet.hairlineWidth },
+  row: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  avatar: { width: 40, height: 40, borderRadius: 20 },
+  body: { flex: 1, minWidth: 0 },
+  author: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
+  accountName: { flex: 1, minWidth: 0 },
+  timestamp: { minWidth: 44, minHeight: 44, alignItems: 'flex-end' },
+  name: { fontSize: 15, fontWeight: '700' },
+  content: { marginTop: 7, fontSize: 16, lineHeight: 24 },
+  textAction: { minHeight: 42, justifyContent: 'center', gap: 5 },
+  media: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 7 },
+  mediaTile: { flexGrow: 1, flexBasis: '47%', height: 146, alignItems: 'center', justifyContent: 'center', borderRadius: 10, overflow: 'hidden' },
+  quote: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 10, marginVertical: 3 },
+  actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  metric: { minHeight: 44, minWidth: 36, flexDirection: 'row', gap: 5, alignItems: 'center' },
+});

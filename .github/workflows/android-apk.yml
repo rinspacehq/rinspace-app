@@ -35,12 +35,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.22.3'
-      - run: npm ci
-      - run: npm run typecheck && npm test
+      - run: taskset -c 0,1 npm ci
+      - run: taskset -c 0,1 bash -c 'npm run typecheck && npm test'
   build:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.preview_build_run
+    if: >-
+      (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.preview_build_run) ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     needs: checks
     runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -52,17 +55,50 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: npm ci
+      - run: taskset -c 0,1 npm ci
       - name: Generate and assemble Android
         run: |
-          npx expo prebuild --platform android --no-install
+          taskset -c 0,1 npx expo prebuild --platform android --no-install
           cd android
-          ./gradlew --no-daemon --max-workers=2 :app:assembleRelease
+          gradle_args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            gradle_args+=(-PreactNativeArchitectures=x86_64)
+          fi
+          taskset -c 0,1 ./gradlew --no-daemon --max-workers=2 :app:assembleRelease "${gradle_args[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: android-development-${{ github.sha }}
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+      - name: Allow emulator acceleration on pull requests
+        if: github.event_name == 'pull_request'
+        run: |
+          if [[ -c /dev/kvm ]]; then
+            sudo chown "$(id -u):$(id -g)" /dev/kvm
+            sudo chmod 0660 /dev/kvm
+          fi
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        if: github.event_name == 'pull_request'
+        env:
+          CHECK_NATIVE_INNER: 'true'
+          CHECK_NATIVE_OUTER: 'true'
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          cores: 2
+          profile: pixel_6
+          disable-linux-hw-accel: auto
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 scripts/android-smoke.py android/app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: android-device-evidence
+          path: device-evidence/
+          if-no-files-found: ignore
   release:
     if: >-
       ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&

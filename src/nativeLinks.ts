@@ -1,0 +1,36 @@
+import { siteOrigin } from './navigation.ts';
+
+export type NativeTarget =
+  | { screen: 'Article'; id: string }
+  | { screen: 'Thread'; id: string }
+  | { screen: 'Profile'; acct: string }
+  | { screen: 'InnerTopic'; name: string }
+  | { screen: 'Home'; world: 'outer' | 'inner' };
+
+export function nativeTarget(raw: string): NativeTarget | undefined {
+  try {
+    const url = new URL(raw);
+    if (url.origin !== siteOrigin || url.username || url.password || url.protocol !== 'https:') return;
+    const { pathname } = url;
+    const post = /^\/p\/([1-9]\d{0,19})(?:\/[^/]+)?\/?$/.exec(pathname);
+    if (post) return { screen: 'Thread', id: post[1] };
+    const article = /^\/(?:a|books|announcements|questions|discussions)\/([1-9]\d{0,19})(?:\/[^/]+)?\/?$/.exec(pathname);
+    if (article) return { screen: 'Article', id: article[1] };
+    if (url.searchParams.get('world') === 'inner') {
+      const profile = /^\/@([^/]+)\/?$/.exec(pathname);
+      if (profile) {
+        const acct = decodeURIComponent(profile[1]);
+        if (/^[a-z0-9_.-]{1,80}(?:@[a-z0-9.-]{1,253})?$/i.test(acct)) return { screen: 'Profile', acct };
+      }
+      const topic = /^\/tags\/([^/]+)\/?$/.exec(pathname);
+      if (topic) {
+        const name = decodeURIComponent(topic[1]);
+        if (/^[\p{L}\p{M}\p{N}_]{1,128}$/u.test(name)) return { screen: 'InnerTopic', name };
+      }
+    }
+    if (pathname === '/' || pathname === '/home') return { screen: 'Home', world: url.searchParams.get('world') === 'inner' ? 'inner' : 'outer' };
+    if (pathname === '/explore' && url.searchParams.get('world') === 'inner') return { screen: 'Home', world: 'inner' };
+  } catch {
+    // App can leave unrecognized links with the system.
+  }
+}

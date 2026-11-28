@@ -5,6 +5,16 @@
 | 依赖 | 上游许可 |
 | --- | --- |
 | Expo、Expo Status Bar、Expo System UI | [MIT](https://github.com/expo/expo/blob/main/LICENSE) |
+| Expo Web Browser、Crypto、Secure Store、Image Picker、File System | [MIT](https://github.com/expo/expo/blob/main/LICENSE) |
+| Expo Vector Icons、Feather 图标 | [MIT](https://github.com/expo/vector-icons/blob/master/LICENSE) · [Feather](https://github.com/feathericons/feather/blob/main/LICENSE) |
+| React Navigation、Native Stack | [MIT](https://github.com/react-navigation/react-navigation/blob/main/LICENSE) |
+| React Native Screens | [MIT](https://github.com/software-mansion/react-native-screens/blob/main/LICENSE) |
+| React Native Async Storage | [MIT](https://github.com/react-native-async-storage/async-storage/blob/main/LICENSE) |
+| htmlparser2 | [MIT](https://github.com/fb55/htmlparser2/blob/master/LICENSE) |
+| Expo Application、Expo Constants、Expo Notifications | [MIT](https://github.com/expo/expo/blob/main/LICENSE) |
+| Native HTML、React Native SVG | [Native HTML](https://github.com/native-html/render/blob/main/LICENSE) · [React Native SVG](https://github.com/software-mansion/react-native-svg/blob/main/LICENSE) |
+| markdown-it、dom-serializer | [markdown-it](https://github.com/markdown-it/markdown-it/blob/master/LICENSE) · [dom-serializer](https://github.com/cheeriojs/dom-serializer/blob/master/LICENSE) |
+| d3-force | [ISC](https://github.com/d3/d3-force/blob/main/LICENSE) |
 | React | [MIT](https://github.com/facebook/react/blob/main/LICENSE) |
 | React Native | [MIT](https://github.com/facebook/react-native/blob/main/LICENSE) |
 | React Native Safe Area Context | [MIT](https://github.com/th3rdwave/react-native-safe-area-context/blob/main/LICENSE) |

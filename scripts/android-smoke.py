@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import os
 import re
 import subprocess
@@ -9,8 +10,24 @@ import xml.etree.ElementTree as ET
 
 APP_ID = 'com.rinspace.app'
 OUTER_PAGE = {'翻到里世界', 'Flip to the inner world', '全部公告', 'All announcements'}
-OUTER_SWITCH = {'翻到表世界', 'Flip to the outer world'}
+OUTER_SWITCH = {'翻到表世界', 'Flip to the outer world', '切换到表世界', 'Switch to outer world'}
 RETRY = {'重试', 'Retry'}
+CONVERSATION = {'会话', 'Conversation'}
+AUTHOR_PROFILE = {'查看作者主页', 'View author profile'}
+PROFILE = {'个人主页', 'Profile'}
+PROFILE_REPLIES = {'推文和回复', 'Posts & replies'}
+ACCOUNT_DRAWER = {'个人账户', 'Your account'}
+SIGN_IN = {'登录', 'Sign in'}
+ABOUT = {'关于 App', 'About the app'}
+CHECK_UPDATES = {'检查更新', 'Check for updates'}
+RECENT = {'最近阅读', 'Recently read'}
+ARTICLE = {'阅读', 'Read'}
+EDITOR = {'写文章', 'Write article'}
+ARTICLE_TITLE = {'文章标题', 'Article title'}
+NATIVE_ARTICLE = 'rinspace-outer-content-'
+ARTICLE_BODY = 'rinspace-native-article-body'
+NATIVE_POST = 'rinspace-open-status-'
+NATIVE_DETAIL = 'rinspace-current-status-'
 OUTPUT = Path('device-evidence')
 
 
@@ -35,9 +52,11 @@ def tap(position):
     adb('shell', 'input', 'tap', *(str(coordinate) for coordinate in position))
 
 
-def find_control(labels):
+def find_control(labels, resource_prefix=None, retry_network=False):
     expiry = time.monotonic() + 100
     labels = {label.casefold() for label in labels}
+    retries = 2 if retry_network else 0
+    next_retry = 0
     while time.monotonic() < expiry:
         try:
             adb('shell', 'uiautomator', 'dump', '/sdcard/rinspace-window.xml', timeout=17)
@@ -53,13 +72,23 @@ def find_control(labels):
                         print('Dismissed a background Pixel Launcher system dialog.', flush=True)
                         break
             for node in nodes:
+                if node.get('package') != APP_ID:
+                    continue
                 names = (node.get('text', '').casefold(), node.get('content-desc', '').casefold())
-                if node.get('package') == APP_ID and labels.intersection(names) and (position := center_of(node)):
+                resource_id = node.get('resource-id', '').split('/')[-1]
+                matched_resource = resource_prefix and resource_id.startswith(resource_prefix)
+                if (labels.intersection(names) or matched_resource) and (position := center_of(node)):
                     return position
+                if retries and time.monotonic() >= next_retry and set(names).intersection({'重试', 'retry'}) and (position := center_of(node)):
+                    tap(position)
+                    retries -= 1
+                    next_retry = time.monotonic() + 8
+                    print('Retried the timeline after a network error.', flush=True)
+                    break
         except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
             pass
         time.sleep(2)
-    raise RuntimeError(f'Expected to find a visible Rinspace control: {sorted(labels)}')
+    raise RuntimeError(f'Expected to find a visible Rinspace control: {resource_prefix or sorted(labels)}')
 
 
 def retry_outer_world(position):
@@ -84,27 +113,108 @@ def retry_outer_world(position):
     print('Android network retry passed: the requested outer-world page loaded after reconnection.')
 
 
-def main(apk, check_network_retry):
+def check_installed_version(expected):
+    info = adb('shell', 'dumpsys', 'package', APP_ID).decode()
+    version = re.search(r'versionName=(\S+)', info)
+    if not version or version.group(1) != expected:
+        raise RuntimeError(f'Expected installed Android version {expected}')
+
+
+def main(apk, check_network_retry, check_native_inner, check_native_outer):
     OUTPUT.mkdir(exist_ok=True)
     adb('shell', 'settings', 'put', 'secure', 'anr_show_background', '0')
+    if os.environ.get('CHECK_ANDROID_UPGRADE') == 'true':
+        adb('install', 'previous/rinspace-app-0.1.1.apk', timeout=90)
+        check_installed_version('0.1.1')
     adb('install', '-r', apk, timeout=90)
+    if os.environ.get('CHECK_ANDROID_UPGRADE') == 'true':
+        check_installed_version(json.loads(Path('app.json').read_text())['expo']['version'])
+        print('The signed Android APK upgraded the existing preview installation.', flush=True)
     adb('shell', 'am', 'start', '-W', '-n', f'{APP_ID}/.MainActivity')
     try:
         position = find_control(OUTER_SWITCH)
-        capture('01-inner')
+        if check_native_inner:
+            tap(find_control(ACCOUNT_DRAWER))
+            find_control(SIGN_IN)
+            capture('10-native-guest-drawer')
+            tap(find_control(ABOUT))
+            find_control(CHECK_UPDATES)
+            capture('11-native-app-updates')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            find_control(OUTER_SWITCH)
+            post = find_control(set(), NATIVE_POST, retry_network=True)
+            capture('01-inner')
+            tap(post)
+            find_control(CONVERSATION)
+            find_control(set(), NATIVE_DETAIL)
+            capture('06-native-thread')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            find_control(set(), NATIVE_POST)
+            tap(find_control(AUTHOR_PROFILE))
+            find_control(PROFILE)
+            tap(find_control(PROFILE_REPLIES, retry_network=True))
+            capture('09-native-profile-replies')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            find_control(set(), NATIVE_POST)
+            position = find_control(OUTER_SWITCH)
+        else:
+            capture('01-inner')
         if check_network_retry:
             retry_outer_world(position)
         else:
             tap(position)
             find_control(OUTER_PAGE)
         capture('02-outer')
+        if check_native_outer:
+            card = find_control(set(), NATIVE_ARTICLE, retry_network=True)
+            tap(card)
+            find_control(ARTICLE)
+            find_control(set(), ARTICLE_BODY, retry_network=True)
+            capture('07-native-article')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            tap(find_control(ACCOUNT_DRAWER))
+            find_control(SIGN_IN)
+            tap(find_control(RECENT))
+            tap(find_control(set(), 'rinspace-recent-'))
+            find_control(set(), ARTICLE_BODY)
+            capture('12-native-recent-reading')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            tap(find_control(EDITOR))
+            title = find_control(ARTICLE_TITLE)
+            tap(title)
+            adb('shell', 'input', 'text', 'RinspaceNativeDraft')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            find_control(set(), NATIVE_ARTICLE)
+            tap(find_control(EDITOR))
+            find_control({'RinspaceNativeDraft'})
+            capture('08-native-draft-restored')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            find_control(set(), NATIVE_ARTICLE)
+            print('Native outer article and draft restore passed.', flush=True)
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         find_control(OUTER_SWITCH)
         capture('03-inner-after-back')
-        print('Android WebView smoke passed: cold launch, inner-to-outer switch, and system Back.')
+        print('Android navigation smoke passed: cold launch, inner-to-outer switch, and system Back.')
+    except (RuntimeError, subprocess.SubprocessError):
+        try:
+            log = adb('logcat', '-d', '-s', 'ReactNativeJS', 'AndroidRuntime')
+            (OUTPUT / 'android-app.log').write_bytes(log)
+            ping = subprocess.run(['adb', 'shell', 'ping', '-c', '1', '-W', '3', 'rinspace.com'],
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=12, check=False)
+            print(ping.stdout.decode(errors='replace'), flush=True)
+        except (subprocess.SubprocessError, OSError):
+            pass
+        raise
     finally:
         capture('last-screen')
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], os.environ.get('CHECK_NETWORK_RETRY') == 'true')
+    main(
+        sys.argv[1],
+        os.environ.get('CHECK_NETWORK_RETRY') == 'true',
+        os.environ.get('CHECK_NATIVE_INNER') == 'true',
+        os.environ.get('CHECK_NATIVE_OUTER') == 'true',
+    )
