@@ -136,7 +136,7 @@ export function InnerScreen({ navigation, auth, onLink, posted }: {
         ))}
       </View>
       <View style={[styles.toolbar, { borderTopColor: palette.line, backgroundColor: palette.background }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('切换到表世界', 'Switch to outer world')} style={styles.world} onPress={() => web('/')}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('翻到表世界', 'Flip to the outer world')} style={styles.world} onPress={() => web('/')}>
           <Feather name="layers" size={18} color={palette.text} />
           <Text style={{ color: palette.text, fontWeight: '600' }}>{t('表世界', 'Outer world')}</Text>
         </Pressable>

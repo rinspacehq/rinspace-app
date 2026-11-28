@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 
 APP_ID = 'com.rinspace.app'
 OUTER_PAGE = {'翻到里世界', 'Flip to the inner world', '全部公告', 'All announcements'}
-OUTER_SWITCH = {'翻到表世界', 'Flip to the outer world'}
+OUTER_SWITCH = {'翻到表世界', 'Flip to the outer world', '切换到表世界', 'Switch to outer world'}
 RETRY = {'重试', 'Retry'}
 CONVERSATION = {'会话', 'Conversation'}
 NATIVE_POST = 'rinspace-open-status-'
@@ -38,9 +38,11 @@ def tap(position):
     adb('shell', 'input', 'tap', *(str(coordinate) for coordinate in position))
 
 
-def find_control(labels, resource_prefix=None):
+def find_control(labels, resource_prefix=None, retry_network=False):
     expiry = time.monotonic() + 100
     labels = {label.casefold() for label in labels}
+    retries = 2 if retry_network else 0
+    next_retry = 0
     while time.monotonic() < expiry:
         try:
             adb('shell', 'uiautomator', 'dump', '/sdcard/rinspace-window.xml', timeout=17)
@@ -56,11 +58,19 @@ def find_control(labels, resource_prefix=None):
                         print('Dismissed a background Pixel Launcher system dialog.', flush=True)
                         break
             for node in nodes:
+                if node.get('package') != APP_ID:
+                    continue
                 names = (node.get('text', '').casefold(), node.get('content-desc', '').casefold())
                 resource_id = node.get('resource-id', '').split('/')[-1]
                 matched_resource = resource_prefix and resource_id.startswith(resource_prefix)
-                if node.get('package') == APP_ID and (labels.intersection(names) or matched_resource) and (position := center_of(node)):
+                if (labels.intersection(names) or matched_resource) and (position := center_of(node)):
                     return position
+                if retries and time.monotonic() >= next_retry and set(names).intersection({'重试', 'retry'}) and (position := center_of(node)):
+                    tap(position)
+                    retries -= 1
+                    next_retry = time.monotonic() + 8
+                    print('Retried the timeline after a network error.', flush=True)
+                    break
         except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
             pass
         time.sleep(2)
@@ -97,7 +107,7 @@ def main(apk, check_network_retry, check_native_inner):
     try:
         position = find_control(OUTER_SWITCH)
         if check_native_inner:
-            post = find_control(set(), NATIVE_POST)
+            post = find_control(set(), NATIVE_POST, retry_network=True)
             capture('01-inner')
             tap(post)
             find_control(CONVERSATION)
@@ -118,6 +128,16 @@ def main(apk, check_network_retry, check_native_inner):
         find_control(OUTER_SWITCH)
         capture('03-inner-after-back')
         print('Android navigation smoke passed: cold launch, inner-to-outer switch, and system Back.')
+    except (RuntimeError, subprocess.SubprocessError):
+        try:
+            log = adb('logcat', '-d', '-s', 'ReactNativeJS', 'AndroidRuntime')
+            (OUTPUT / 'android-app.log').write_bytes(log)
+            ping = subprocess.run(['adb', 'shell', 'ping', '-c', '1', '-W', '3', 'rinspace.com'],
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=12, check=False)
+            print(ping.stdout.decode(errors='replace'), flush=True)
+        except (subprocess.SubprocessError, OSError):
+            pass
+        raise
     finally:
         capture('last-screen')
 

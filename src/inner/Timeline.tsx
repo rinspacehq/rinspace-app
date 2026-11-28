@@ -44,6 +44,7 @@ export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto
       setItems(previous => mergeStatuses(mode === 'append' ? previous : [], page));
     } catch (error) {
       if (!request.signal.aborted) {
+        console.warn('[Rinspace] Timeline failed', feed, error instanceof Error ? error.message : 'Unknown error');
         setFailure(error instanceof ApiError && error.status === 401 && token ? 'login' : mode);
       }
     } finally {
