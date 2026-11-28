@@ -11,8 +11,12 @@ name: Mobile device smoke
         description: Reviewed development APK SHA-256
         type: string
         required: true
+      run_android:
+        description: Run the Android emulator smoke test
+        type: boolean
+        default: true
       run_ios:
-        description: Also build and launch the iPhone Simulator app
+        description: Build and launch the iPhone Simulator app
         type: boolean
         default: true
 
@@ -27,7 +31,7 @@ env:
 
 jobs:
   android:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.run_android
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -117,7 +121,7 @@ jobs:
           app=$(find "$RUNNER_TEMP/rinspace-build/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
           identifier=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           [[ "$identifier" == com.rinspace.app ]]
-          device=$(xcrun simctl list devices available -j | jq -er '[.devices | to_entries | sort_by(.key) | reverse | .[].value[] | select(.isAvailable and (.name | startswith("iPhone")))][0].udid')
+          device=$(xcrun simctl list devices available -j | jq -er '[.devices | to_entries | sort_by(.key) | reverse | .[].value[] | select(.isAvailable and .name == "iPhone 17")][0].udid')
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" "$app"
