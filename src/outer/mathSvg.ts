@@ -27,7 +27,8 @@ async function createEngine() {
       packages: ['base', 'ams', 'color', 'extpfeil', 'newcommand', 'configmacros'],
       maxMacros: 1600, maxBuffer: 6500,
     }), new MathML()],
-    OutputJax: new SVG({ fontCache: 'none', fontData: MathJaxNewcmFont }),
+    // Browser line breaking emits several SVG siblings for one inline equation.
+    OutputJax: new SVG({ fontCache: 'none', fontData: MathJaxNewcmFont, linebreaks: { inline: false } }),
   });
   return { document, adaptor };
 }
@@ -46,10 +47,13 @@ export function typesetMath(source: string, display: boolean, format: MathFormat
     await new Promise<void>(resolve => setTimeout(resolve, 0));
     const { adaptor, document } = await (engine ??= createEngine());
     const result = await document.convertPromise(source, { display, format });
-    const svg = adaptor.innerHTML(result);
-    if (!/^<svg\b/.test(svg) || svg.length > 750_000 ||
+    const elements = adaptor.tags(result, 'svg');
+    if (elements.length !== 1) return;
+    const [element] = elements;
+    adaptor.removeAttribute(element, 'style');
+    const svg = adaptor.outerHTML(element);
+    if (svg.length > 750_000 ||
         /data-mjx-error|<(?:script|image|foreignObject)\b|\bon\w+=|\bhref=["'](?!#)/i.test(svg)) return;
-    const element = adaptor.tags(result, 'svg')[0];
     const width = Number.parseFloat(adaptor.getAttribute(element, 'width') ?? '');
     const height = Number.parseFloat(adaptor.getAttribute(element, 'height') ?? '');
     if (width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height)) {

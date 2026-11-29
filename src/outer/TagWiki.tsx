@@ -31,6 +31,7 @@ export function TagWiki({ id, onLink, onResolved }: {
 
   const document = useMemo(() => articleOutline(tag?.html || tag?.parsedText ||
     (tag?.excerpt ? markdownPreview(tag.excerpt) : '')), [tag]);
+  const usage = useMemo(() => tag?.usage_excerpt?.trim() ? markdownPreview(tag.usage_excerpt) : '', [tag?.usage_excerpt]);
   if (!tag) return <Feedback loading={!failed} message={failed ? t('暂时无法打开标签', 'Couldn’t open the tag') : undefined}
     retry={failed ? () => setAttempt(value => value + 1) : undefined} />;
   const pdf = publicationPdfUrl({ id: String(tag.tag_id), type: 'tag', publicationPdf: tag.publicationPdf });
@@ -39,6 +40,7 @@ export function TagWiki({ id, onLink, onResolved }: {
       <Text accessibilityRole="header" testID="rinspace-native-tag-wiki" style={[styles.title, { color: palette.accent }]}>
         {tag.displayName || tag.name || tag.slug_name}
       </Text>
+      {usage ? <ArticleBody html={usage} onLink={onLink} /> : null}
       {document.html ? <ArticleBody html={document.html} onLink={onLink} /> : null}
       {pdf && <PublicationLink title={t('查看 PDF', 'View PDF')} icon="file-text" onPress={() => onLink(pdf)} />}
     </View>
