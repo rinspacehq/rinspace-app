@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -63,6 +63,7 @@ export function Browse({ kind, tagId, open, openTag, leading, discovery, onLink 
   const [resolved, setResolved] = useState<ResolvedTag>();
   const numericTagId = tagId && /^\d+$/.test(tagId) ? tagId : resolved?.lookup === tagId ? resolved?.id : undefined;
   const waitingForTag = kind === 'tag' && !numericTagId;
+  const list = useRef<FlatList<Row>>(null);
 
   useEffect(() => {
     if ((search && !submitted.query) || waitingForTag) return;
@@ -98,9 +99,10 @@ export function Browse({ kind, tagId, open, openTag, leading, discovery, onLink 
         {leading && <IconButton name="search" filled label={t('搜索', 'Search')} disabled={!input.trim()} onPress={searchNow} />}
       </View>}
       {search && !submitted.query && discovery ? discovery :
-      <FlatList data={rows} keyExtractor={(item, index) => `${item.id}:${index}`} onRefresh={() => setSubmitted(value => ({ ...value, revision: value.revision + 1 }))}
+      <FlatList ref={list} data={rows} keyExtractor={(item, index) => `${item.id}:${index}`} onRefresh={() => setSubmitted(value => ({ ...value, revision: value.revision + 1 }))}
         refreshing={loading && rows.length > 0} keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={kind === 'tag' && tagId && onLink ? <TagWiki key={tagId} id={tagId} onLink={onLink} onResolved={setResolved} /> : undefined}
+        ListHeaderComponent={kind === 'tag' && tagId && onLink ? <TagWiki key={tagId} id={tagId} onLink={onLink}
+          onResolved={setResolved} onLocalJump={offset => list.current?.scrollToOffset({ offset, animated: true })} /> : undefined}
         ListEmptyComponent={!error && !waitingForTag ? <Feedback loading={loading} message={!loading && (!search || submitted.query) ? t('没有找到内容', 'No results') : undefined} /> : undefined}
         ListFooterComponent={error ? <Feedback message={t('暂时无法加载', 'Couldn’t load results')} retry={() => setSubmitted(value => ({ ...value, revision: value.revision + 1 }))} /> : undefined}
         renderItem={({ item }) => item.article ? <ContentCard item={item.article} open={() => open(item.id)} openTag={openTag} /> : (

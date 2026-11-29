@@ -1,6 +1,5 @@
 import { toByteArray } from 'base64-js';
 import { DomUtils, parseDocument } from 'htmlparser2';
-import { mathMarkup } from './mathMarkup.ts';
 
 type HtmlNode = ReturnType<typeof parseDocument>['children'][number];
 
@@ -66,35 +65,14 @@ export function storedMarkdownHtml(encoded: string) {
 }
 
 export function articleOutline(html: string): { html: string; headings: Heading[] } {
-  const hasMathMarkup = /mathjax-chtml|<math(?:[\s/>])/i.test(html);
-  if (!hasMathMarkup && !/<h[1-6](?:[\s/>])/i.test(html)) return { html, headings: [] };
+  if (!/<h[1-6](?:[\s/>])/i.test(html)) return { html, headings: [] };
   const headings: Heading[] = [];
   const edits: { start: number; end: number; markup: string }[] = [];
   const seen = new Map<string, number>();
 
   function visit(node: HtmlNode) {
-    if (node.type === 'style' && node.attribs['data-rin-math-engine'] === 'mathjax-chtml' &&
-        node.startIndex !== null && node.endIndex !== null) {
-      edits.push({ start: node.startIndex, end: node.endIndex + 1, markup: '' });
-      return;
-    }
     if (node.type !== 'tag') return;
-    if (node.name === 'math' && node.startIndex !== null && node.endIndex !== null) {
-      const source = html.slice(node.startIndex, node.endIndex + 1);
-      const label = node.attribs.alttext || DomUtils.textContent(node).trim();
-      edits.push({ start: node.startIndex, end: node.endIndex + 1,
-        markup: mathMarkup(source, node.attribs.display === 'block', 'MathML', label) });
-      return;
-    }
     if (skippedTags.has(node.name)) return;
-    const formula = node.attribs['data-rin-math-source'];
-    if (formula && node.attribs['data-rin-math-engine'] === 'mathjax-chtml' && node.startIndex !== null && node.endIndex !== null) {
-      const block = (node.attribs.class ?? '').split(/\s+/).includes('rin-math-display');
-      const container = node.children.find(child => child.type === 'tag' && child.name === 'mjx-container');
-      const vector = container?.type === 'tag' ? container.attribs['data-rin-math-native-svg'] : undefined;
-      edits.push({ start: node.startIndex, end: node.endIndex + 1, markup: mathMarkup(formula, block, 'TeX', formula, vector) });
-      return;
-    }
     const title = /^h[1-6]$/.test(node.name) ? DomUtils.textContent(node).replace(/\s+/g, ' ').trim() : '';
     if (title && node.startIndex !== null) {
       const level = Number(node.name[1]);
@@ -108,7 +86,7 @@ export function articleOutline(html: string): { html: string; headings: Heading[
     for (const child of node.children) visit(child);
   }
 
-  for (const node of parseDocument(html, { withStartIndices: true, withEndIndices: hasMathMarkup }).children) visit(node);
+  for (const node of parseDocument(html, { withStartIndices: true }).children) visit(node);
   let cursor = 0;
   const parts = [];
   for (const { start, end, markup } of edits) {
