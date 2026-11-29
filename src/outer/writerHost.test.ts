@@ -20,6 +20,11 @@ test('accepts only the writing page’s session and correlated leave messages', 
   ]) {
     assert.equal(writerMessage(url, data, writerUrl), undefined);
   }
+  assert.deepEqual(
+    writerMessage(writerUrl, '{"type":"layout","compact":true,"nextEnabled":true,"pane":"write"}', writerUrl),
+    { type: 'layout', compact: true, nextEnabled: true, pane: 'write' },
+  );
+  assert.equal(writerMessage(writerUrl, '{"type":"layout","compact":true}', writerUrl), undefined);
   assert.equal(writerMessage(writerUrl, '{"type":"session","signedIn":"true"}', writerUrl), undefined);
   assert.equal(writerMessage(writerUrl, '{"type":"leave","request":1.5,"pending":false}', writerUrl), undefined);
   assert.equal(writerMessage(writerUrl, '[', writerUrl), undefined);
