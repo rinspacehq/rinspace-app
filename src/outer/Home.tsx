@@ -119,7 +119,7 @@ export function OuterHome({ open, openTag, leading, account, signIn, token, visi
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
-  stream: { paddingTop: 8, paddingBottom: 76 },
+  stream: { paddingTop: 8, paddingBottom: 16 },
   hidden: { opacity: 0 },
   loginError: { paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
 });

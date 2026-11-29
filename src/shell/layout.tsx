@@ -9,25 +9,25 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { t, usePalette } from '../inner/ui';
 import { drawerSwipe, usesRail } from './navigation';
-import type { RootTab, World } from './navigation';
+import type { RootTab } from './navigation';
 
 type Icon = ComponentProps<typeof Feather>['name'];
-const tabs: { key: RootTab; icon: Icon; label: string }[] = [
+const tabs: { key: RootTab | 'publish'; icon: Icon; label: string }[] = [
   { key: 'home', icon: 'home', label: t('首页', 'Home') },
+  { key: 'publish', icon: 'edit-3', label: t('发布', 'Publish') },
   { key: 'search', icon: 'search', label: t('搜索', 'Search') },
   { key: 'notifications', icon: 'bell', label: t('通知', 'Notifications') },
 ];
 
-export function RootFrame({ children, world, tab, drawerOpen, openDrawer, select, homeHint, compose, composeBusy }: {
+export function RootFrame({ children, tab, drawerOpen, openDrawer, select, homeHint, publish, publishBusy }: {
   children: ReactNode;
-  world: World;
   tab: RootTab;
   drawerOpen: boolean;
   openDrawer: () => void;
   select: (tab: RootTab) => void;
   homeHint?: string;
-  compose: () => void;
-  composeBusy?: boolean;
+  publish: () => void;
+  publishBusy?: boolean;
 }) {
   const palette = usePalette();
   const { width } = useWindowDimensions();
@@ -54,17 +54,7 @@ export function RootFrame({ children, world, tab, drawerOpen, openDrawer, select
       onPanResponderTerminate: () => { start = undefined; },
     });
   }, [drawerOpen, focused, openDrawer, wide, width]);
-  const actionLabel = world === 'inner' ? t('发推文', 'New post') : t('写文章', 'Write article');
-  const action = (floating: boolean) => <Pressable accessibilityRole="button" accessibilityLabel={actionLabel}
-    disabled={composeBusy} testID="rinspace-root-compose"
-    onPress={() => { Keyboard.dismiss(); compose(); }}
-    style={({ pressed }) => [styles.compose, floating ? styles.floatingCompose : styles.railCompose, {
-      backgroundColor: palette.accent, opacity: pressed || composeBusy ? 0.64 : 1,
-    }]}>
-    <Feather name={world === 'inner' ? 'feather' : 'edit-3'} size={22} color={palette.onAccent} />
-  </Pressable>;
-
-  const bar = <NavigationBar wide={wide} tab={tab} select={select} homeHint={homeHint}>{wide && action(false)}</NavigationBar>;
+  const bar = <NavigationBar wide={wide} tab={tab} select={select} homeHint={homeHint} publish={publish} publishBusy={publishBusy} />;
 
   return <SafeAreaView edges={['top', 'right', 'left', 'bottom']} style={[styles.safe, {
     backgroundColor: palette.surface, flexDirection: wide ? 'row' : 'column',
@@ -72,14 +62,13 @@ export function RootFrame({ children, world, tab, drawerOpen, openDrawer, select
     {wide && bar}
     <View style={[styles.content, { backgroundColor: palette.background }]} {...swipe.panHandlers}>
       {children}
-      {!wide && tab === 'home' && action(true)}
     </View>
     {!wide && bar}
   </SafeAreaView>;
 }
 
-function NavigationBar({ wide, tab, select, homeHint, children }: {
-  wide: boolean; tab?: RootTab; select: (tab: RootTab) => void; homeHint?: string; children?: ReactNode;
+function NavigationBar({ wide, tab, select, homeHint, publish, publishBusy }: {
+  wide: boolean; tab?: RootTab; select: (tab: RootTab) => void; homeHint?: string; publish: () => void; publishBusy?: boolean;
 }) {
   const palette = usePalette();
   return <View testID={wide ? 'rinspace-navigation-rail' : 'rinspace-bottom-bar'}
@@ -88,11 +77,18 @@ function NavigationBar({ wide, tab, select, homeHint, children }: {
       {tabs.map(item => {
         const selected = tab === item.key;
         const color = selected ? palette.accent : palette.secondary;
-        return <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={item.label}
+        const publishing = item.key === 'publish';
+        const disabled = publishing && Boolean(publishBusy);
+        return <Pressable key={item.key} accessibilityRole={publishing ? 'button' : 'tab'}
+          disabled={disabled} accessibilityState={publishing ? { disabled } : { selected }} accessibilityLabel={item.label}
           accessibilityHint={item.key === 'home' ? homeHint : undefined}
           testID={`rinspace-tab-${item.key}`} style={({ pressed }) => [
-            styles.tabItem, wide && styles.railItem, { backgroundColor: pressed ? palette.background : 'transparent' },
-          ]} onPress={() => { Keyboard.dismiss(); select(item.key); }}>
+            styles.tabItem, wide && styles.railItem, { backgroundColor: pressed ? palette.background : 'transparent', opacity: disabled ? 0.55 : 1 },
+          ]} onPress={() => {
+            Keyboard.dismiss();
+            if (item.key === 'publish') publish();
+            else select(item.key);
+          }}>
           <View style={[styles.tabIcon, selected && { backgroundColor: palette.background }]}>
             <Feather name={item.icon} size={20} color={color} />
           </View>
@@ -100,14 +96,15 @@ function NavigationBar({ wide, tab, select, homeHint, children }: {
         </Pressable>;
       })}
     </View>
-    {children}
   </View>;
 }
 
-export function DetailFrame({ children, select }: { children: ReactNode; select: (tab: RootTab) => void }) {
+export function DetailFrame({ children, select, publish, publishBusy }: {
+  children: ReactNode; select: (tab: RootTab) => void; publish: () => void; publishBusy?: boolean;
+}) {
   const { width } = useWindowDimensions();
   const wide = usesRail(width);
-  const bar = <NavigationBar wide={wide} select={select} />;
+  const bar = <NavigationBar wide={wide} select={select} publish={publish} publishBusy={publishBusy} />;
   return <SafeAreaView edges={['left', 'right', 'bottom']} style={[styles.safe, { flexDirection: wide ? 'row' : 'column' }]}>
     {wide && bar}
     <View style={styles.content}>{children}</View>
@@ -183,9 +180,6 @@ const styles = StyleSheet.create({
   railItem: { flex: 0 },
   tabItem: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 1, paddingHorizontal: 3 },
   tabIcon: { minWidth: 40, height: 27, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  compose: { width: 53, height: 53, borderRadius: 27, justifyContent: 'center', alignItems: 'center', elevation: 3 },
-  floatingCompose: { position: 'absolute', right: 16, bottom: 13 },
-  railCompose: { alignSelf: 'center', marginVertical: 6 },
   header: { minHeight: 54, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 11, borderBottomWidth: StyleSheet.hairlineWidth },
   title: { flex: 1, fontSize: 20, fontWeight: '700' },
   account: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

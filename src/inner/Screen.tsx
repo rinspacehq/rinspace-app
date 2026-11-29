@@ -14,7 +14,8 @@ export type Routes = {
   Inner: undefined;
   Article: { id: string };
   BookReader: { id: string; chapter?: string };
-  ArticleEditor: { id?: string } | undefined;
+  ArticleEditor: { id?: string; legacyOwner?: string } | undefined;
+  MarkdownPublish: undefined;
   Bookmarks: undefined;
   Profile: { acct: string };
   InnerTopic: { name: string };
@@ -43,7 +44,7 @@ export function signIn(auth: InnerSession, after?: () => void) {
   void auth.signIn().then(ok => { if (ok) after?.(); });
 }
 
-export function openComposer(navigation: StackNav, auth: InnerSession, status?: Status) {
+export function openComposer(navigation: Pick<StackNav, 'push'>, auth: InnerSession, status?: Status) {
   const reply = status && { id: status.id, acct: status.account.acct, visibility: status.visibility };
   const open = () => navigation.push('Compose', { reply });
   if (auth.session) open();
@@ -87,7 +88,7 @@ export function InnerScreen({ navigation, auth, onLink, posted, visible, account
       <View style={styles.page}>
         {options.map(({ key }) => (
           <Timeline key={`${account?.id ?? 'guest'}:${key}`} feed={key} active={visible && key === selected}
-            bottomSpace={76} token={auth.session?.token}
+            bottomSpace={16} token={auth.session?.token}
             onOpen={id => navigation.push('Thread', { id })}
             onReply={status => openComposer(navigation, auth, status)}
             onLink={onLink}

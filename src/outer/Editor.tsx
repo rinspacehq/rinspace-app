@@ -16,15 +16,27 @@ import { publishArticle } from './publish';
 import type { ArticleDraft, PreparedArticle } from './publish';
 
 const draftDirectory = new Directory(Paths.document, 'rinspace-article-drafts');
-const draftKey = '@rinspace/native-article:';
+const draftKey = (author: string, id = 'new') => `@rinspace/native-article:${author}:${id}`;
+
+export async function hasLegacyArticleDraft(owner: string) {
+  try {
+    const raw = await AsyncStorage.getItem(draftKey(owner));
+    if (!raw) return false;
+    const draft = JSON.parse(raw) as ArticleDraft;
+    return !draft.publishedId && Boolean(draft.title || draft.markdown || draft.tags || draft.photos?.length);
+  } catch {
+    return false;
+  }
+}
 
 function blankDraft(): ArticleDraft {
   return { title: '', markdown: '', tags: '', operationId: Crypto.randomUUID(), photos: [], savedAt: Date.now() };
 }
 
-export function ArticleEditor({ auth, open, onLink, id }: {
+export function ArticleEditor({ auth, open, onLink, id, legacyOwner }: {
   auth: ReturnType<typeof useOuterSession>;
   id?: string;
+  legacyOwner?: string;
   open: (id: string) => void;
   onLink: (url: string) => void;
 }) {
@@ -39,8 +51,8 @@ export function ArticleEditor({ auth, open, onLink, id }: {
   const [destination, setDestination] = useState<string>();
   const select = useRef({ start: 0, end: 0 });
   const writing = useRef<Promise<unknown>>(Promise.resolve());
-  const authorKey = useRef(auth.user?.id ?? 'local');
-  const storageKey = `${draftKey}${authorKey.current}:${id ?? 'new'}`;
+  const authorKey = useRef(legacyOwner ?? auth.user?.id ?? 'local');
+  const storageKey = draftKey(authorKey.current, id);
 
   usePreventRemove(Boolean(busy), () => undefined);
 
