@@ -23,7 +23,8 @@ export function Taxonomy({ doc, openTag, children }: { doc: PublicDocument; open
       <Text style={{ color: palette.secondary, fontWeight: '700' }}>{kind[1]}</Text>
       {doc.tag_items?.length ? doc.tag_items.map(tag => {
         const title = tag.display_name || tag.slug_name;
-        return <Pressable key={tag.tag_id} accessibilityRole="link" onPress={() => openTag(tag.tag_id, title)}
+        return <Pressable key={tag.tag_id} accessibilityRole="link" testID={`rinspace-publication-tag-${tag.tag_id}`}
+          onPress={() => openTag(tag.tag_id, title)}
           style={({ pressed }) => [styles.tag, { borderColor: palette.line, backgroundColor: palette.background, opacity: pressed ? 0.65 : 1 }]}>
           <Text style={{ color: palette.accent, fontSize: 13, fontWeight: '600' }}>{title}</Text>
         </Pressable>;
