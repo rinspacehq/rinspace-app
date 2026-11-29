@@ -5,7 +5,7 @@ import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from
 
 import { request } from '../inner/api';
 import { Feedback, IconButton, t, usePalette } from '../inner/ui';
-import { ContentCard } from './Home';
+import { ContentCard } from './ContentCard';
 import type { PublicEntry } from './api';
 
 export type BrowseKind = 'books' | 'tags' | 'tag' | 'search';
@@ -96,7 +96,7 @@ export function Browse({ kind, tagId, open, openTag, leading, discovery }: {
         refreshing={loading && rows.length > 0} keyboardShouldPersistTaps="handled"
         ListEmptyComponent={!error ? <Feedback loading={loading} message={!loading && (!search || submitted.query) ? t('没有找到内容', 'No results') : undefined} /> : undefined}
         ListFooterComponent={error ? <Feedback message={t('暂时无法加载', 'Couldn’t load results')} retry={() => setSubmitted(value => ({ ...value, revision: value.revision + 1 }))} /> : undefined}
-        renderItem={({ item }) => item.article ? <ContentCard item={item.article} open={() => open(item.id)} /> : (
+        renderItem={({ item }) => item.article ? <ContentCard item={item.article} open={() => open(item.id)} openTag={openTag} /> : (
           <Pressable accessibilityRole="button" onPress={() => item.tag ? openTag(item.id, item.title) : open(item.id)}
             style={[styles.row, { borderBottomColor: palette.line, backgroundColor: palette.surface }]}>
             <Text style={{ color: palette.text, fontSize: 17, lineHeight: 24, fontWeight: '600' }} numberOfLines={3}>{item.title || t('查看推文', 'Open post')}</Text>
