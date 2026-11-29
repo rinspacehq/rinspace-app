@@ -29,7 +29,7 @@ EDITOR = {'写文章', 'Write article'}
 ARTICLE_TITLE = {'文章标题', 'Article title'}
 NATIVE_ARTICLE = 'rinspace-outer-content-'
 ARTICLE_BODY = 'rinspace-native-article-body'
-NATIVE_EQUATION = 'rinspace-native-equation'
+PUBLISHED_BODY = 'rinspace-published-body'
 NATIVE_POST = 'rinspace-open-status-'
 NATIVE_DETAIL = 'rinspace-current-status-'
 SEARCH_FIELD = {'搜索词', 'Search query'}
@@ -130,20 +130,6 @@ def open_publication(path):
         f'https://rinspace.com{path}', '-n', f'{APP_ID}/.MainActivity')
 
 
-def check_equation(evidence):
-    width, height = screen_size()
-    for scroll in range(5):
-        try:
-            find_control(set(), NATIVE_EQUATION, timeout=8)
-            capture(evidence)
-            return
-        except RuntimeError:
-            if scroll == 4:
-                raise
-            x = str(width // 2)
-            adb('shell', 'input', 'swipe', x, str(height * 76 // 100), x, str(height * 31 // 100), '400')
-
-
 def check_bottom_navigation():
     width, height = screen_size()
     y = str(height * 43 // 100)
@@ -241,6 +227,7 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
         capture('02-outer')
         if check_native_outer:
             card = find_control(set(), NATIVE_ARTICLE, retry_network=True)
+            find_control(set(), 'rinspace-author-avatar-loaded', timeout=30)
             capture('17-community-cards')
             tap(card)
             find_control(ARTICLE)
@@ -294,12 +281,20 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             find_control(set(), NATIVE_ARTICLE)
             open_publication('/a/265')
             find_control(set(), ARTICLE_BODY, retry_network=True)
-            check_equation('20-native-article-equation')
+            find_control(set(), PUBLISHED_BODY)
+            find_control({'集代数'})
+            capture('20-published-article-body')
+            tap(find_control({'目录', 'Contents'}))
+            tap(find_control({'集代数'}))
+            find_control(set(), PUBLISHED_BODY)
+            capture('23-article-contents-jump')
             tap(find_control(set(), HOME_TAB))
             find_control(set(), NATIVE_ARTICLE)
             open_publication('/books/631/read')
             find_control(set(), 'rinspace-native-book-chapter')
-            check_equation('21-native-book-equation')
+            find_control(set(), PUBLISHED_BODY)
+            find_control({'在这里介绍全书主题与阅读路径。'})
+            capture('21-published-book-chapter')
             tap(find_control(set(), HOME_TAB))
             find_control(set(), NATIVE_ARTICLE)
             open_publication('/books/631')
@@ -310,7 +305,7 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             capture('22-native-tag-wiki')
             tap(find_control(set(), HOME_TAB))
             find_control(set(), NATIVE_ARTICLE)
-            print('Native article and book equations rendered. The tag wiki loaded and each detail returned to the outer home.', flush=True)
+            print('Published article, chapter, and wiki bodies displayed with native reading navigation.', flush=True)
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         find_control(INNER_PAGE)
         capture('03-inner-after-back')

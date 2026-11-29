@@ -1,11 +1,11 @@
 import Feather from '@expo/vector-icons/Feather';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ReactNode } from 'react';
 
 import { t, usePalette } from '../inner/ui';
 import { siteOrigin } from '../navigation';
-import { fromSite } from './api';
 import type { PublicDocument } from './api';
+import { AuthorAvatar } from './AuthorAvatar';
 
 export type OpenTag = (id: string, title: string) => void;
 
@@ -38,7 +38,6 @@ export function Byline({ doc, onLink, showDate = false, name = doc.author }: {
   doc: PublicDocument; onLink: (url: string) => void; showDate?: boolean; name?: string;
 }) {
   const palette = usePalette();
-  const image = doc.authorAvatar ? fromSite(doc.authorAvatar) : undefined;
   const author = doc.authorId || doc.authorUid;
   const dateValue = doc.publishedAt || doc.createdAt;
   const date = dateValue ? new Date(dateValue) : undefined;
@@ -47,10 +46,7 @@ export function Byline({ doc, onLink, showDate = false, name = doc.author }: {
   return <View style={styles.byline}>
     {name ? <Pressable accessibilityRole={author ? 'link' : undefined} disabled={!author} style={styles.person}
       onPress={() => author && onLink(`${siteOrigin}/@${encodeURIComponent(author)}`)}>
-      {image ? <Image source={{ uri: image }} style={styles.avatar} /> :
-        <View style={[styles.avatar, { backgroundColor: palette.background, alignItems: 'center', justifyContent: 'center' }]}>
-          <Text style={{ color: palette.secondary, fontSize: 12 }}>{Array.from(name)[0]}</Text>
-        </View>}
+      <AuthorAvatar author={author} name={name} url={doc.authorAvatar} size={27} />
       <Text style={{ color: palette.text, fontWeight: '600', flexShrink: 1 }}>{name}</Text>
     </Pressable> : null}
     {showDate && dateLabel ? <Text style={{ color: palette.secondary, fontSize: 13 }}>{dateLabel}</Text> : null}
@@ -76,6 +72,5 @@ const styles = StyleSheet.create({
   typeIcon: { width: 23, height: 23, justifyContent: 'center', alignItems: 'center', borderRadius: 2 },
   byline: { minHeight: 33, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 9 },
   person: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1, minHeight: 37 },
-  avatar: { width: 27, height: 27, borderRadius: 14 },
   link: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, minHeight: 47, borderTopWidth: StyleSheet.hairlineWidth },
 });

@@ -5,6 +5,7 @@ import { Image, Platform, Pressable, Share, StyleSheet, Text, View } from 'react
 import { t, usePalette } from '../inner/ui';
 import { contentUrl, fromSite } from './api';
 import type { PublicEntry } from './api';
+import { AuthorAvatar } from './AuthorAvatar';
 
 const types: Record<string, [string, string]> = {
   blog: ['a', t('文章', 'Article')],
@@ -37,11 +38,9 @@ export function ContentCard({ item, open, openTag }: {
   const palette = usePalette();
   const book = item.type === 'book';
   const cover = item.coverUrl ? fromSite(item.coverUrl) : undefined;
-  const avatar = item.authorAvatar ? fromSite(item.authorAvatar) : undefined;
   const [symbol, type] = types[item.type] ?? types.blog;
   const title = book ? item.book?.bookTitle || item.title : item.title;
   const author = item.author?.trim();
-  const initials = Array.from(author ?? '').slice(0, 2).join('').toUpperCase();
   const tags = item.tag_items?.length ? item.tag_items.map(tag => ({
     id: String(tag.tag_id), label: tag.display_name || tag.slug_name,
   })) : (item.tags ?? []).map(label => ({ id: undefined, label }));
@@ -81,10 +80,7 @@ export function ContentCard({ item, open, openTag }: {
           onPress={open} style={({ pressed }) => [styles.lead, { opacity: pressed ? 0.7 : 1 }]}>
           <Text numberOfLines={book ? 3 : 4} style={[styles.title, { color: palette.text }]}>{title}</Text>
           {author ? <View style={styles.author}>
-              {avatar ? <Image source={{ uri: avatar }} style={styles.avatar} /> :
-                <View style={[styles.avatar, styles.initial, { backgroundColor: palette.background }]}>
-                  <Text style={{ color: palette.accent, fontSize: 9, fontWeight: '700' }}>{initials}</Text>
-                </View>}
+              <AuthorAvatar author={item.authorId || item.authorUid} name={author} url={item.authorAvatar} size={22} />
               <Text numberOfLines={1} style={[styles.authorName, { color: palette.text }]}>{author}</Text>
             </View> : null}
           {book && bookDetail ? <Text numberOfLines={1} style={{ color: palette.secondary }}>{bookDetail}</Text> : null}
@@ -140,8 +136,6 @@ const styles = StyleSheet.create({
   title: { fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif', fontSize: 19, fontWeight: '600', lineHeight: 25 },
   author: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   authorName: { flex: 1, fontSize: 14, fontWeight: '700' },
-  avatar: { width: 21, height: 21, borderRadius: 11 },
-  initial: { alignItems: 'center', justifyContent: 'center' },
   excerpt: { fontSize: 15.5, lineHeight: 25 },
   cover: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 6, justifyContent: 'center', alignItems: 'center' },
   articleCover: { width: '58%', maxWidth: 252, aspectRatio: 16 / 9, alignSelf: 'flex-start', marginTop: 3, marginBottom: 3 },

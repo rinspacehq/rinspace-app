@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { articleOutline, parseReadingPosition, positionAt, readingDestination, readingVersion, storedMarkdownHtml } from './reading.ts';
-import { typesetMath } from './mathSvg.ts';
+import { bodyBridge, bodyDocument, readBodyMessage } from './bodyDocument.ts';
+import { markdownPreview } from './articleMarkup.ts';
+import { loadAuthorAvatar } from './authorProfiles.ts';
 
 test('annotates real article headings without rewriting formulas or duplicate IDs', () => {
   const svg = '<svg viewBox="0 0 40 40"><clipPath id="x"><path/></clipPath><text>f(x)</text></svg>';
@@ -27,15 +30,12 @@ test('restores a reading position by heading after a published revision', () => 
   assert.notEqual(readingVersion('<h2>A</h2>'), readingVersion('<h2>B</h2>'));
 });
 
-test('preserves both inline and display MathJax sources for the native renderer', () => {
+test('adds headings while preserving the already typeset CHTML on the web rendering path', () => {
   const html = '<p>before <span data-rin-math-engine="mathjax-chtml" data-rin-math-source="x &lt; y">' +
     '<mjx-container><mjx-c>x</mjx-c></mjx-container></span> after</p>' +
     '<div class="rin-math-display" data-rin-math-engine="mathjax-chtml" data-rin-math-source="&amp;sum">' +
     '<mjx-container>hidden</mjx-container></div><p>end</p>';
-  const outline = articleOutline(html);
-  assert.match(outline.html, /<p>before <rin-math-inline data-rin-math-source="x &lt; y"[^>]*>x &lt; y<\/rin-math-inline> after<\/p>/);
-  assert.match(outline.html, /<rin-math-block data-rin-math-source="&amp;sum"[^>]*>&amp;sum<\/rin-math-block><p>end<\/p>/);
-  assert.doesNotMatch(outline.html, /mjx-container/);
+  assert.equal(articleOutline('<h2>Math</h2>' + html).html, '<h2 data-rinspace-heading="0">Math</h2>' + html);
 });
 
 test('reads HTML from a final published Markdown bundle and rejects a mismatched source', () => {
@@ -59,25 +59,43 @@ test('reads HTML from a final published Markdown bundle and rejects a mismatched
   assert.equal(storedMarkdownHtml('invalid input'), '');
 });
 
-test('typesets TeX and MathML as standalone vector formulas', async () => {
-  const source = '<math display="block"><mfrac><mi>x</mi><mn>2</mn></mfrac></math>';
-  const outline = articleOutline(source);
-  assert.match(outline.html, /^<rin-math-block .*data-rin-math-format="MathML"/);
-  for (const result of await Promise.all([
-    typesetMath('\\frac{\\mathbb{R}}{x^2}', false),
-    typesetMath('\\begin{aligned}a&=b+c\\\\d&=\\sum_{n=1}^{N}n\\end{aligned}', true),
-    typesetMath(source, true, 'MathML'),
-  ])) {
-    assert.ok(result && result.width > 0 && result.height > 0);
-    assert.match(result.svg, /^<svg\b.*<path\b/s);
-  }
-  assert.equal(await typesetMath('\\begin{broken}', true), undefined);
+test('retains math CSS and MathML and removes executable publication elements', () => {
+  const stylesheet = '<style data-rin-math-engine="mathjax-chtml">mjx-c{display:inline-block}</style>';
+  const math = '<mjx-container><mjx-c class="mjx-c3A9"></mjx-c></mjx-container>';
+  const document = bodyDocument(stylesheet + math + '<img src="/cover.png" ONERROR="bad()">' +
+    '<script>bad()</script><iframe src="https://bad.invalid"></iframe><a href="javascript:bad()">X</a>' +
+    '<svg viewBox="0 0 10 10"><path d="M0 0 L1 1"></path></svg>', {
+    text: '#345', surface: '#fff', line: '#ccc', accent: '#456', dark: false,
+  }, 1);
+  assert.ok(document.includes(stylesheet) && document.includes(math));
+  assert.match(document, /<img src="https:\/\/rinspace.com\/cover.png">/);
+  assert.match(document, /<svg viewBox="0 0 10 10">/);
+  assert.doesNotMatch(document, /bad\(\)|<iframe/);
+  assert.equal((document.match(/<script>/g) ?? []).length, 1);
+  assert.ok(document.includes(`script-src 'sha256-${createHash('sha256').update(bodyBridge).digest('base64')}'`));
+  assert.match(markdownPreview('The value is $\\frac{x}{2}$. `$code$`'), /<math[\s>].*<mfrac>/);
+  assert.match(markdownPreview('`$code$`'), /<code>\$code\$<\/code>/);
 });
 
-test('keeps every symbol of an inline formula in one SVG at its natural width', async () => {
-  const result = await typesetMath('x\\in\\mathbb{R}', false);
-  assert.ok(result && result.width > 3);
-  assert.equal([...result.svg.matchAll(/<svg\b/g)].length, 1);
-  assert.equal([...result.svg.matchAll(/<path\b/g)].length, 3);
-  assert.doesNotMatch(result.svg, /mjx-break/);
+test('validates measured document height and navigation messages', () => {
+  const filtered = { kind: 'layout', height: 1200, headings: [[0, 0], [1, 44]] };
+  assert.deepEqual(readBodyMessage(JSON.stringify(filtered)), filtered);
+  assert.equal(readBodyMessage('{"kind":"layout","height":1,"headings":[[0,-1]]}'), undefined);
+  assert.deepEqual(readBodyMessage('{"kind":"link","href":"#section","anchor":130}'), { kind: 'link', href: '#section', anchor: 130 });
+  assert.equal(readBodyMessage('{"kind":"link","href":"#section","anchor":10000000}'), undefined);
+});
+
+test('looks up one public avatar for cards sharing an author', async context => {
+  let requests = 0;
+  context.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    requests += 1;
+    const target = new URL(url);
+    assert.equal(target.href, 'https://rinspace.com/api/personal/user/info?username=test-author');
+    assert.equal(options.credentials, 'omit');
+    return Response.json({ avatar: '/avatars/test.png' });
+  });
+  assert.deepEqual(await Promise.all([loadAuthorAvatar('test-author'), loadAuthorAvatar('test-author')]),
+    ['https://rinspace.com/avatars/test.png', 'https://rinspace.com/avatars/test.png']);
+  assert.equal(await loadAuthorAvatar('test-author'), 'https://rinspace.com/avatars/test.png');
+  assert.equal(requests, 1);
 });

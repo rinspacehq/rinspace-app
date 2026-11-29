@@ -13,6 +13,7 @@ import { contentUrl, fromSite, outerDocument, publicationPdfUrl, repositorySourc
 import type { PublicDocument } from './api';
 import { recordRecentArticle } from './RecentArticles';
 import { ArticleBody, articleHTML } from './ArticleBody';
+import type { BodyPositions } from './ArticleBody';
 import { BookDetail } from './Book';
 import { Byline, PublicationLink, Taxonomy } from './PublicationHeader';
 import type { OpenTag } from './PublicationHeader';
@@ -95,12 +96,8 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
   const version = useMemo(() => readingVersion(html, doc.publicVersion), [doc.publicVersion, html]);
   const storage = `@rinspace/article-position/v1/${doc.id}`;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const article = useRef<ComponentRef<typeof View>>(null);
-  const views = useRef(new Map<number, ComponentRef<typeof View>>());
   const offsets = useRef(new Map<string, number>());
   const size = useRef({ viewport: 0, content: 0 });
-  const frame = useRef<number | undefined>(undefined);
-  const generation = useRef(0);
   const saved = useRef<ReadingPosition | undefined>(undefined);
   const pendingHeading = useRef<string | undefined>(undefined);
   const lastRestored = useRef<number | undefined>(undefined);
@@ -145,41 +142,19 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
     }
   }, [outline.headings, version]);
 
-  const measure = useCallback(() => {
-    if (frame.current !== undefined) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = undefined;
-      const page = article.current;
-      if (!page) return;
-      const current = generation.current;
-      restore();
-      for (const [index, view] of views.current) {
-        const heading = outline.headings[index];
-        if (heading) view.measureLayout(page, (_x, y) => {
-          if (generation.current !== current || views.current.get(index) !== view) return;
-          offsets.current.set(heading.key, y);
-          if (saved.current || pendingHeading.current) restore();
-        });
-      }
-    });
-  }, [outline.headings, restore]);
-
   useLayoutEffect(() => {
     offsets.current.clear();
     lastRestored.current = undefined;
-    measure();
-    return () => {
-      generation.current += 1;
-      if (frame.current !== undefined) cancelAnimationFrame(frame.current);
-      frame.current = undefined;
-    };
-  }, [measure]);
+  }, [version]);
 
-  const onHeading = useCallback((index: number, view: ComponentRef<typeof View> | null) => {
-    if (view) views.current.set(index, view);
-    else views.current.delete(index);
-    measure();
-  }, [measure]);
+  const onPositions = useCallback((positions: BodyPositions) => {
+    offsets.current.clear();
+    for (const [index, y] of positions) {
+      const heading = outline.headings[index];
+      if (heading) offsets.current.set(heading.key, y);
+    }
+    restore();
+  }, [outline.headings, restore]);
 
   useEffect(() => {
     let active = true;
@@ -196,7 +171,7 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
     interacted.current = true;
     pendingHeading.current = heading.key;
     setDirectory(false);
-    measure();
+    restore();
   }
 
   function anchor(href: string) {
@@ -230,8 +205,8 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
 
   return <>
     <ScrollView ref={scroll} refreshControl={<RefreshControl refreshing={loading} onRefresh={retry} />}
-      onLayout={event => { size.current.viewport = event.nativeEvent.layout.height; measure(); }}
-      onContentSizeChange={(_width, height) => { size.current.content = height; measure(); }}
+      onLayout={event => { size.current.viewport = event.nativeEvent.layout.height; restore(); }}
+      onContentSizeChange={(_width, height) => { size.current.content = height; restore(); }}
       onScrollBeginDrag={() => { interacted.current = true; pendingHeading.current = undefined; }}
       onScroll={event => {
         const y = Math.max(0, event.nativeEvent.contentOffset.y);
@@ -243,7 +218,7 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
       }}
       onScrollEndDrag={flush} onMomentumScrollEnd={flush} scrollEventThrottle={48}
       style={{ backgroundColor: palette.background }} contentContainerStyle={styles.container}>
-      <View ref={article} collapsable={false} style={[styles.page, { backgroundColor: palette.surface, borderColor: palette.line }]}>
+      <View style={[styles.page, { backgroundColor: palette.surface, borderColor: palette.line }]}>
         <Taxonomy doc={doc} openTag={openTag}>
           {accountId && accountId === doc.authorUid && doc.editor === 'markdown' &&
             <IconButton name="edit-2" label={t('编辑文章', 'Edit article')} onPress={() => edit(doc.id)} />}
@@ -261,7 +236,11 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
           </Pressable>}
         </View>
         {savedCopy && <Feedback message={t('暂时无法更新，正在看本机副本', 'Couldn’t update. Showing the saved copy.')} retry={retry} />}
-        {html ? <ArticleBody html={outline.html} onLink={onLink} onHeading={onHeading} onAnchor={anchor} /> :
+        {html ? <ArticleBody key={version} html={outline.html} onLink={onLink} onPositions={onPositions} onAnchor={anchor}
+          onLocalJump={y => {
+            interacted.current = true;
+            scroll.current?.scrollTo({ y, animated: true });
+          }} /> :
           <Feedback message={doc.excerpt || t('这篇内容暂无可显示的正文', 'The article text is unavailable')} />}
         {(source || pdf || doc.type !== 'announcement') && <View style={styles.information}>
           <Text accessibilityRole="header" style={[styles.informationTitle, { color: palette.text }]}>{t('文章信息', 'Article information')}</Text>

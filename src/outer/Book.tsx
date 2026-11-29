@@ -13,6 +13,7 @@ import { Feedback, IconButton, t, usePalette } from '../inner/ui';
 import { contentUrl, fromSite, outerBookPage, outerBookReviews, publicationPdfUrl, repositorySourceUrl } from './api';
 import type { BookChapter, BookPage, BookReview, PublicDocument } from './api';
 import { ArticleBody, markdownPreview } from './ArticleBody';
+import type { BodyPositions } from './ArticleBody';
 import { Byline, PublicationLink, Taxonomy } from './PublicationHeader';
 import type { OpenTag } from './PublicationHeader';
 import { articleOutline } from './reading';
@@ -183,7 +184,6 @@ export function BookReader({ id, chapter: initial, navigation, onLink }: {
   const [directory, setDirectory] = useState(false);
   const [anchor, setAnchor] = useState('');
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const content = useRef<ComponentRef<typeof View>>(null);
   const resumed = useRef(false);
   const jumped = useRef(false);
 
@@ -229,16 +229,14 @@ export function BookReader({ id, chapter: initial, navigation, onLink }: {
   }, [navigation, page]);
 
   const outline = useMemo(() => articleOutline(page?.page.html ?? ''), [page]);
-  const moveToAnchor = useCallback((index: number, view: ComponentRef<typeof View> | null) => {
-    if (!view || jumped.current || !anchor || anchor === page?.page.id || outline.headings[index]?.id !== anchor) return;
+  const moveToAnchor = useCallback((positions: BodyPositions) => {
+    if (jumped.current || !anchor || anchor === page?.page.id) return;
+    const target = positions.find(([index]) => outline.headings[index]?.id === anchor);
+    if (!target) return;
     requestAnimationFrame(() => {
-      if (!content.current || jumped.current) return;
-      view.measureLayout(content.current, (_x, y) => {
-        if (!jumped.current) {
-          jumped.current = true;
-          scroll.current?.scrollTo({ y: y + 12, animated: false });
-        }
-      });
+      if (jumped.current) return;
+      jumped.current = true;
+      scroll.current?.scrollTo({ y: target[1] + 12, animated: false });
     });
   }, [anchor, outline.headings, page?.page.id]);
   function select(section: string) {
@@ -252,12 +250,13 @@ export function BookReader({ id, chapter: initial, navigation, onLink }: {
     retry={error ? () => setAttempt(value => value + 1) : undefined} />;
   return <>
     <ScrollView key={page.page.id} ref={scroll} style={{ backgroundColor: palette.surface }} contentContainerStyle={styles.detail}>
-      <View ref={content} collapsable={false} style={[styles.page, styles.reading]}>
+      <View style={[styles.page, styles.reading]}>
         {busy ? <Feedback loading /> : error ? <Feedback message={t('暂时无法加载所选章节', 'Couldn’t load the selected chapter')}
           retry={() => setAttempt(value => value + 1)} /> : null}
         <Text accessibilityRole="header" testID="rinspace-native-book-chapter" style={[styles.title, { color: palette.text }]}>{sectionTitle(page.page.text)}</Text>
         {page.pageCount && page.pageIndex !== undefined ? <Text style={{ color: palette.secondary }}>{page.pageIndex + 1} / {page.pageCount}</Text> : null}
-        <ArticleBody html={outline.html} onLink={onLink} onHeading={moveToAnchor} onAnchor={href => {
+        <ArticleBody html={outline.html} onLink={onLink} onPositions={moveToAnchor}
+          onLocalJump={y => scroll.current?.scrollTo({ y: y + 12, animated: true })} onAnchor={href => {
           try {
             const target = decodeURIComponent(href.slice(1));
             if (page.toc.some(item => item.id === target)) { select(target); return true; }
