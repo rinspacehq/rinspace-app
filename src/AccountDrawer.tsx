@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import {
-  AccessibilityInfo, Alert, Animated, Easing, Image, Modal, PanResponder, Pressable, ScrollView, StatusBar,
+  AccessibilityInfo, Alert, Animated, Easing, Image, Modal, Pressable, ScrollView, StatusBar,
   StyleSheet, Text, View, findNodeHandle, useWindowDimensions,
 } from 'react-native';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DrawerAccount } from './accountDrawerBridge';
@@ -55,41 +56,35 @@ export function AccountDrawer({ account, app, side = 'right', onAction }: { side
     }).start(({ finished }) => { if (finished) onAction(action); });
   }, [onAction, progress]);
 
-  const swipe = useMemo(() => {
-    let start: { x: number; y: number } | undefined;
-    const direction = side === 'left' ? -1 : 1;
-    const settle = () => {
+  const direction = side === 'left' ? -1 : 1;
+  const swipe = usePanGesture({
+    runOnJS: true,
+    activeOffsetX: direction * 12,
+    failOffsetY: [-16, 16],
+    maxPointers: 1,
+    hitSlop: side === 'left' ? { left: 0, width: panelWidth } : { right: 0, width: panelWidth },
+    shouldCancelWhenOutside: false,
+    onActivate: () => {
+      if (closing.current) return;
+      dragging.current = true;
+      progress.stopAnimation();
+    },
+    onUpdate: ({ translationX }) => {
+      if (!dragging.current || closing.current || reducedMotion.current) return;
+      progress.setValue(Math.max(0, Math.min(1, 1 - translationX * direction / panelWidth)));
+    },
+    onDeactivate: ({ canceled, translationX, translationY, velocityX }) => {
+      if (!dragging.current || closing.current) return;
       dragging.current = false;
-      start = undefined;
-      if (!closing.current) Animated.timing(progress, {
-        toValue: 1, duration: reducedMotion.current ? 0 : 160, easing: Easing.out(Easing.cubic), useNativeDriver: true,
-      }).start();
-    };
-    return PanResponder.create({
-      onStartShouldSetPanResponderCapture: ({ nativeEvent }) => {
-        start = nativeEvent.touches.length === 1 ? { x: nativeEvent.pageX, y: nativeEvent.pageY } : undefined;
-        return false;
-      },
-      onMoveShouldSetPanResponderCapture: ({ nativeEvent }) => !closing.current && start !== undefined &&
-        nativeEvent.touches.length === 1 && drawerDismissal(nativeEvent.pageX - start.x, nativeEvent.pageY - start.y, 0, side, panelWidth, 'start'),
-      onPanResponderGrant: () => {
-        dragging.current = true;
-        progress.stopAnimation();
-      },
-      onPanResponderMove: ({ nativeEvent }) => {
-        if (!start || reducedMotion.current) return;
-        progress.setValue(Math.max(0, Math.min(1, 1 - (nativeEvent.pageX - start.x) * direction / panelWidth)));
-      },
-      onPanResponderRelease: ({ nativeEvent }, gesture) => {
-        if (start && drawerDismissal(nativeEvent.pageX - start.x, nativeEvent.pageY - start.y, gesture.vx, side, panelWidth, 'finish')) {
-          dragging.current = false;
-          start = undefined;
-          finish({ type: 'close' });
-        } else settle();
-      },
-      onPanResponderTerminate: settle,
-    });
-  }, [finish, panelWidth, progress, side]);
+      if (!canceled && drawerDismissal(translationX, translationY, velocityX / 1000, side, panelWidth)) {
+        finish({ type: 'close' });
+      } else {
+        Animated.timing(progress, {
+          toValue: 1, duration: reducedMotion.current ? 0 : 160, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+        }).start();
+      }
+    },
+  });
 
   const signedIn = 'profilePath' in account ? account : undefined;
   const inner = Boolean(signedIn?.handle);
@@ -112,81 +107,84 @@ export function AccountDrawer({ account, app, side = 'right', onAction }: { side
       }}
     >
       <StatusBar barStyle={account.dark ? 'light-content' : 'dark-content'} />
-      <View style={[styles.overlay, side === 'left' && { alignItems: 'flex-start' }]}>
-        <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, { opacity: progress }]}>
-          <Pressable accessible={false} style={styles.fill} onPress={() => finish({ type: 'close' })} />
-        </Animated.View>
-        <Animated.View
-          {...swipe.panHandlers}
-          accessibilityViewIsModal
-          onAccessibilityEscape={() => finish({ type: 'close' })}
-          style={[styles.panel, {
-            width: panelWidth,
-            backgroundColor: theme.panel,
-            paddingTop: insets.top,
-            paddingBottom: insets.bottom,
-            transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [side === 'left' ? -panelWidth : panelWidth, 0] }) }],
-          }]}
-        >
-          <View style={styles.topRow}>
-            <Text ref={heading} accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{copy.title}</Text>
-            <Pressable accessibilityRole="button" onPress={() => finish({ type: 'close' })} style={styles.close}>
-              <Text style={[styles.closeText, { color: theme.accent }]}>{copy.close}</Text>
-            </Pressable>
-          </View>
-          <ScrollView>
-            {signedIn && <View style={[styles.identity, { borderBottomColor: theme.divider }]}>
-              <View accessible={false} style={[styles.avatar, { backgroundColor: theme.pressed }]}>
-                {signedIn.avatar && !avatarFailed ? (
-                  <Image source={{ uri: signedIn.avatar }} style={styles.avatarImage} onError={() => setAvatarFailed(true)} />
-                ) : (
-                  <Text style={[styles.initial, { color: theme.accent }]}>{Array.from(signedIn.name)[0].toUpperCase()}</Text>
-                )}
-              </View>
-              <Text numberOfLines={2} style={[styles.name, { color: theme.text }]}>{signedIn.name}</Text>
-              {signedIn.handle ? <Text numberOfLines={1} style={[styles.handle, { color: theme.secondary }]}>@{signedIn.handle}</Text> : null}
-            </View>}
-            <View style={styles.links}>
-              {!signedIn && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'sign-in' })} style={styles.link}>
-                <Text style={[styles.linkText, { color: theme.accent }]}>{copy.signIn}</Text>
-              </Pressable>}
-              {links.map(link => (
-                <Pressable
-                  accessibilityRole="link"
-                  key={link.path}
-                  onPress={() => finish({ type: 'navigate', path: link.path })}
-                  style={({ pressed }) => [styles.link, pressed && { backgroundColor: theme.pressed }]}
-                >
-                  <Text style={[styles.linkText, { color: theme.text }]}>{link.label}</Text>
+      <GestureHandlerRootView style={styles.fill}>
+        <GestureDetector gesture={swipe}>
+          <View style={[styles.overlay, side === 'left' && { alignItems: 'flex-start' }]}>
+            <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, { opacity: progress }]}>
+              <Pressable accessible={false} style={styles.fill} onPress={() => finish({ type: 'close' })} />
+            </Animated.View>
+            <Animated.View
+              accessibilityViewIsModal
+              onAccessibilityEscape={() => finish({ type: 'close' })}
+              style={[styles.panel, {
+                width: panelWidth,
+                backgroundColor: theme.panel,
+                paddingTop: insets.top,
+                paddingBottom: insets.bottom,
+                transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [side === 'left' ? -panelWidth : panelWidth, 0] }) }],
+              }]}
+            >
+              <View style={styles.topRow}>
+                <Text ref={heading} accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{copy.title}</Text>
+                <Pressable accessibilityRole="button" onPress={() => finish({ type: 'close' })} style={styles.close}>
+                  <Text style={[styles.closeText, { color: theme.accent }]}>{copy.close}</Text>
                 </Pressable>
-              ))}
-              {app?.innerWeb && <Pressable accessibilityRole="button"
-                onPress={() => finish({ type: 'navigate', path: '/explore?world=inner' })} style={styles.link}>
-                <Text style={[styles.linkText, { color: theme.text }]}>{copy.web}</Text>
-              </Pressable>}
-              {app?.recent && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'recent' })} style={styles.link}>
-                <Text style={[styles.linkText, { color: theme.text }]}>{copy.recent}</Text>
-              </Pressable>}
-              {app && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'app-info' })} style={styles.link}>
-                <Text style={[styles.linkText, { color: theme.text }]}>{copy.app}</Text>
-                {app.update && <Text style={{ color: theme.accent, marginTop: 3 }}>{copy.update} {app.update}</Text>}
-              </Pressable>}
-            </View>
-            {signedIn && <View style={[styles.footer, { borderTopColor: theme.divider }]}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => Alert.alert(copy.confirmSignOut, undefined, [
-                  { text: copy.cancel, style: 'cancel' },
-                  { text: copy.signOut, style: 'destructive', onPress: () => finish({ type: 'sign-out' }) },
-                ])}
-                style={styles.link}
-              >
-                <Text style={[styles.closeText, { color: theme.secondary }]}>{copy.signOut}</Text>
-              </Pressable>
-            </View>}
-          </ScrollView>
-        </Animated.View>
-      </View>
+              </View>
+              <ScrollView>
+                {signedIn && <View style={[styles.identity, { borderBottomColor: theme.divider }]}>
+                  <View accessible={false} style={[styles.avatar, { backgroundColor: theme.pressed }]}>
+                    {signedIn.avatar && !avatarFailed ? (
+                      <Image source={{ uri: signedIn.avatar }} style={styles.avatarImage} onError={() => setAvatarFailed(true)} />
+                    ) : (
+                      <Text style={[styles.initial, { color: theme.accent }]}>{Array.from(signedIn.name)[0].toUpperCase()}</Text>
+                    )}
+                  </View>
+                  <Text numberOfLines={2} style={[styles.name, { color: theme.text }]}>{signedIn.name}</Text>
+                  {signedIn.handle ? <Text numberOfLines={1} style={[styles.handle, { color: theme.secondary }]}>@{signedIn.handle}</Text> : null}
+                </View>}
+                <View style={styles.links}>
+                  {!signedIn && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'sign-in' })} style={styles.link}>
+                    <Text style={[styles.linkText, { color: theme.accent }]}>{copy.signIn}</Text>
+                  </Pressable>}
+                  {links.map(link => (
+                    <Pressable
+                      accessibilityRole="link"
+                      key={link.path}
+                      onPress={() => finish({ type: 'navigate', path: link.path })}
+                      style={({ pressed }) => [styles.link, pressed && { backgroundColor: theme.pressed }]}
+                    >
+                      <Text style={[styles.linkText, { color: theme.text }]}>{link.label}</Text>
+                    </Pressable>
+                  ))}
+                  {app?.innerWeb && <Pressable accessibilityRole="button"
+                    onPress={() => finish({ type: 'navigate', path: '/explore?world=inner' })} style={styles.link}>
+                    <Text style={[styles.linkText, { color: theme.text }]}>{copy.web}</Text>
+                  </Pressable>}
+                  {app?.recent && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'recent' })} style={styles.link}>
+                    <Text style={[styles.linkText, { color: theme.text }]}>{copy.recent}</Text>
+                  </Pressable>}
+                  {app && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'app-info' })} style={styles.link}>
+                    <Text style={[styles.linkText, { color: theme.text }]}>{copy.app}</Text>
+                    {app.update && <Text style={{ color: theme.accent, marginTop: 3 }}>{copy.update} {app.update}</Text>}
+                  </Pressable>}
+                </View>
+                {signedIn && <View style={[styles.footer, { borderTopColor: theme.divider }]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => Alert.alert(copy.confirmSignOut, undefined, [
+                      { text: copy.cancel, style: 'cancel' },
+                      { text: copy.signOut, style: 'destructive', onPress: () => finish({ type: 'sign-out' }) },
+                    ])}
+                    style={styles.link}
+                  >
+                    <Text style={[styles.closeText, { color: theme.secondary }]}>{copy.signOut}</Text>
+                  </Pressable>
+                </View>}
+              </ScrollView>
+            </Animated.View>
+          </View>
+        </GestureDetector>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
