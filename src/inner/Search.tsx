@@ -1,12 +1,15 @@
 import Feather from '@expo/vector-icons/Feather';
 import { DomUtils, parseDocument } from 'htmlparser2';
 import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Image, Keyboard, Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ApiError, searchInner, secureUrl } from './api';
 import type { InnerSession } from './auth';
 import { signIn } from './Screen';
 import type { StackNav } from './Screen';
+import { Discover } from './Discover';
+import type { DiscoveryMode } from './Discover';
 import { FeedTabs } from './Timeline';
 import { Action, Feedback, IconButton, t, usePalette } from './ui';
 
@@ -23,13 +26,21 @@ const tabs: { key: Filter; text: string }[] = [
   { key: 'topics', text: t('话题', 'Topics') },
 ];
 
+const discovery: { key: DiscoveryMode; text: string }[] = [
+  { key: 'topics', text: t('话题', 'Topics') },
+  { key: 'news', text: t('新闻', 'News') },
+];
+
 function snippet(html: string) {
   return DomUtils.innerText(parseDocument(html)).replace(/\s+/g, ' ').trim();
 }
 
-export function InnerSearch({ auth, navigation }: { auth: InnerSession; navigation: StackNav }) {
+export function InnerSearch({ auth, navigation, leading, active = true }: {
+  auth: InnerSession; navigation: StackNav; leading?: ReactNode; active?: boolean;
+}) {
   const palette = usePalette();
   const token = auth.session?.token;
+  const [discoverMode, selectDiscover] = useState<DiscoveryMode>('topics');
   const [input, setInput] = useState('');
   const [filter, select] = useState<Filter>('all');
   const [query, submit] = useState('');
@@ -92,13 +103,23 @@ export function InnerSearch({ auth, navigation }: { auth: InnerSession; navigati
 
   return <View style={{ flex: 1 }}>
     <View style={styles.search}>
+      {leading}
       <TextInput style={[styles.input, { color: palette.text, borderColor: palette.line, backgroundColor: palette.surface }]}
         value={input} onChangeText={setInput} placeholder={t('搜索推文、用户、话题', 'Search posts, people and topics')}
         placeholderTextColor={palette.secondary} accessibilityLabel={t('搜索词', 'Search query')}
-        returnKeyType="search" autoFocus maxLength={100} onSubmitEditing={search} />
+        returnKeyType="search" autoFocus={!leading} maxLength={100} onSubmitEditing={search} />
+      {query && <IconButton name="x" label={t('清除搜索', 'Clear search')}
+        onPress={() => { setInput(''); submit(''); setResult(undefined); select('all'); }} />}
       <IconButton name="search" filled label={t('搜索', 'Search')} disabled={!input.trim()} onPress={search} />
     </View>
-    <FeedTabs tabs={tabs} selected={filter} onSelect={select} />
+    {!query && leading ? <>
+      <FeedTabs tabs={discovery} selected={discoverMode} onSelect={selectDiscover} />
+      <View style={{ flex: 1 }}>
+        {discovery.map(({ key }) => <Discover key={key} mode={key} active={active && discoverMode === key}
+          openTopic={name => navigation.push('InnerTopic', { name })} />)}
+      </View>
+    </> : <>
+    {query && <FeedTabs tabs={tabs} selected={filter} onSelect={select} />}
     <SectionList sections={sections} keyboardShouldPersistTaps="handled"
       keyExtractor={item => item.kind === 'profile' ? `profile:${item.acct}` : item.kind === 'topic' ? `topic:${item.name}` : `post:${item.id}`}
       renderSectionHeader={filter === 'all' ? ({ section }) => <Text accessibilityRole="header" style={[styles.section,
@@ -113,12 +134,13 @@ export function InnerSearch({ auth, navigation }: { auth: InnerSession; navigati
         <Feather name="chevron-right" color={palette.secondary} size={18} />
       </Pressable>}
       ListEmptyComponent={status} ListFooterComponent={sections.length && error ? status : undefined} />
+    </>}
   </View>;
 }
 
 const styles = StyleSheet.create({
   search: { margin: 12, flexDirection: 'row', gap: 8, alignItems: 'center' },
-  input: { flex: 1, minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, paddingHorizontal: 13, fontSize: 16 },
+  input: { flex: 1, minWidth: 0, minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, paddingHorizontal: 13, fontSize: 16 },
   section: { paddingHorizontal: 16, paddingVertical: 9, fontWeight: '600' },
   row: { minHeight: 56, gap: 12, padding: 16, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   result: { flex: 1, gap: 4 },

@@ -1,31 +1,22 @@
-import Feather from '@expo/vector-icons/Feather';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-
-import { AccountDrawer } from '../AccountDrawer';
-import type { DrawerAction } from '../AccountDrawer';
-import { siteOrigin, startUrl } from '../navigation';
+import type { ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { FeedPicker, PageHeader } from '../shell/layout';
 import type { Feed, Status } from './api';
-import { secureUrl } from './api';
 import type { InnerSession } from './auth';
 import type { BrowseKind } from '../outer/Browse';
 import type { ReplyTarget } from './Compose';
-import { Discover } from './Discover';
-import type { DiscoveryMode } from './Discover';
-import { FeedTabs, Timeline } from './Timeline';
-import { Action, IconButton, isChinese, t, usePalette } from './ui';
+import { Timeline } from './Timeline';
+import { t, usePalette } from './ui';
 
 export type Routes = {
   Inner: undefined;
   Article: { id: string };
   ArticleEditor: { id?: string } | undefined;
-  Notifications: undefined;
   Bookmarks: undefined;
   Profile: { acct: string };
   InnerTopic: { name: string };
-  InnerSearch: undefined;
   AppInfo: undefined;
   RecentArticles: undefined;
   Graph: undefined;
@@ -47,12 +38,6 @@ const loggedInTabs: { key: Feed; text: string }[] = [
   ...loggedOutTabs,
 ];
 
-const exploreTabs: { key: 'posts' | DiscoveryMode; text: string }[] = [
-  { key: 'posts', text: t('推文', 'Posts') },
-  { key: 'topics', text: t('话题', 'Topics') },
-  { key: 'news', text: t('新闻', 'News') },
-];
-
 export function signIn(auth: InnerSession, after?: () => void) {
   void auth.signIn().then(ok => { if (ok) after?.(); });
 }
@@ -64,67 +49,25 @@ export function openComposer(navigation: StackNav, auth: InnerSession, status?: 
   else signIn(auth, open);
 }
 
-export function InnerScreen({ navigation, auth, onLink, onOuter, posted, visible, update }: {
+export function InnerScreen({ navigation, auth, onLink, posted, visible, leading }: {
   navigation: StackNav;
   auth: InnerSession;
   onLink: (url: string) => void;
-  onOuter: () => void;
   visible: boolean;
+  leading: ReactNode;
   posted?: Status;
-  update?: string;
 }) {
   const palette = usePalette();
   const [selection, setSelection] = useState<Feed>();
-  const [explore, setExplore] = useState<'posts' | DiscoveryMode>('posts');
-  const [accountOpen, setAccountOpen] = useState(false);
   const account = auth.session?.account;
-  const avatar = secureUrl(account?.avatar_static);
   const selected = selection === 'following' && !account ? 'trending' : selection ?? (account ? 'following' : 'trending');
-
-  function web(url: string) {
-    navigation.push('Web', { url });
-  }
-
-  function showMore() {
-    Alert.alert(t('里世界', 'Inner world'), undefined, [
-      { text: t('关于芥子环', 'About Rinspace'), onPress: () => web('/about?world=inner') },
-      { text: t('在网页打开里世界', 'Open inner world on the web'), onPress: () => web(startUrl) },
-      { text: t('取消', 'Cancel'), style: 'cancel' },
-    ]);
-  }
-
-  function drawerAction(action: DrawerAction) {
-    setAccountOpen(false);
-    if (action.type === 'navigate') {
-      if (action.path === '/bookmarks?world=inner') navigation.push('Bookmarks');
-      else onLink(new URL(action.path, siteOrigin).href);
-    }
-    if (action.type === 'sign-out') void auth.signOut();
-    if (action.type === 'sign-in') signIn(auth);
-    if (action.type === 'app-info') navigation.push('AppInfo');
-  }
+  const options = account ? loggedInTabs : loggedOutTabs;
 
   return (
-    <SafeAreaView style={[styles.page, { backgroundColor: palette.background }]}>
-      <View style={[styles.header, { borderBottomColor: palette.line }]}>
-        <View style={styles.brand}>
-          <Image source={require('../../assets/icon.png')} style={styles.logo} />
-          <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]} numberOfLines={1}>{t('芥子环', 'Rinspace')}</Text>
-        </View>
-        <View style={styles.headerActions}>
-          <IconButton name="search" filled label={t('搜索', 'Search')} onPress={() => navigation.push('InnerSearch')} />
-          {account && <IconButton name="bell" label={t('通知', 'Notifications')} onPress={() => navigation.push('Notifications')} />}
-          <IconButton name="more-horizontal" label={t('更多', 'More')} onPress={showMore} />
-          {account ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={t('个人账户', 'Your account')} hitSlop={4}
-              onPress={() => setAccountOpen(true)} style={[styles.avatar, { borderColor: palette.line, backgroundColor: palette.surface }]}>
-              {avatar ? <Image source={{ uri: avatar }} style={styles.avatarImage} /> : <Feather name="user" size={18} color={palette.text} />}
-            </Pressable>
-          ) : <IconButton name="user" label={t('个人账户', 'Your account')} onPress={() => setAccountOpen(true)} />}
-        </View>
-      </View>
-      <FeedTabs tabs={account ? loggedInTabs : loggedOutTabs} selected={selected} onSelect={setSelection} />
-      {selected === 'trending' && <FeedTabs tabs={exploreTabs} selected={explore} onSelect={setExplore} />}
+    <View style={styles.page}>
+      <PageHeader leading={leading} title={t('里世界', 'Inner world')}>
+        <FeedPicker options={options} value={selected} select={setSelection} />
+      </PageHeader>
       {auth.error && (
         <View style={[styles.accountError, { borderBottomColor: palette.line }]}>
           <Text style={{ color: palette.secondary, flex: 1 }} accessibilityLiveRegion="polite">
@@ -139,11 +82,10 @@ export function InnerScreen({ navigation, auth, onLink, onOuter, posted, visible
           </Pressable>
         </View>
       )}
-      <View style={styles.feeds}>
-        {(account ? loggedInTabs : loggedOutTabs).map(({ key }) => (
-          <Timeline key={`${account?.id ?? 'guest'}:${key}`} feed={key}
-            active={visible && key === selected && (key !== 'trending' || explore === 'posts')}
-            token={auth.session?.token}
+      <View style={styles.page}>
+        {options.map(({ key }) => (
+          <Timeline key={`${account?.id ?? 'guest'}:${key}`} feed={key} active={visible && key === selected}
+            bottomSpace={76} token={auth.session?.token}
             onOpen={id => navigation.push('Thread', { id })}
             onReply={status => openComposer(navigation, auth, status)}
             onLink={onLink}
@@ -153,42 +95,12 @@ export function InnerScreen({ navigation, auth, onLink, onOuter, posted, visible
             requireAccount={() => signIn(auth)}
             reauthenticate={() => signIn(auth)} />
         ))}
-        <Discover mode="topics" active={visible && selected === 'trending' && explore === 'topics'}
-          openTopic={name => navigation.push('InnerTopic', { name })} />
-        <Discover mode="news" active={visible && selected === 'trending' && explore === 'news'}
-          openTopic={name => navigation.push('InnerTopic', { name })} />
       </View>
-      <View style={[styles.toolbar, { borderTopColor: palette.line, backgroundColor: palette.background }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('翻到表世界', 'Flip to the outer world')} style={styles.world} onPress={onOuter}>
-          <Feather name="layers" size={18} color={palette.text} />
-          <Text style={{ color: palette.text, fontWeight: '600' }}>{t('表世界', 'Outer world')}</Text>
-        </Pressable>
-        <Action label={auth.busy === 'login' ? t('正在登录…', 'Signing in…') : t('发推文', 'New post')}
-          disabled={Boolean(auth.busy)} onPress={() => openComposer(navigation, auth)} />
-      </View>
-      {accountOpen && <AccountDrawer app={{ update }} account={account ? {
-        name: account.display_name || account.acct,
-        handle: account.username,
-        avatar,
-        profilePath: `/@${encodeURIComponent(account.username)}?world=inner`,
-        language: isChinese ? 'zh' : 'en',
-        dark: palette.dark,
-      } : { language: isChinese ? 'zh' : 'en', dark: palette.dark }} onAction={drawerAction} />}
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
-  header: { minHeight: 54, paddingHorizontal: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, borderBottomWidth: StyleSheet.hairlineWidth },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
-  title: { fontSize: 21, fontWeight: '700', flexShrink: 1 },
-  logo: { width: 31, height: 31, borderRadius: 16 },
-  headerActions: { flexDirection: 'row', gap: 6, alignItems: 'center' },
-  avatar: { width: 40, height: 40, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  avatarImage: { width: '100%', height: '100%' },
   accountError: { padding: 12, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center' },
-  feeds: { flex: 1 },
-  toolbar: { paddingHorizontal: 13, paddingVertical: 7, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth },
-  world: { minHeight: 44, paddingHorizontal: 6, flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

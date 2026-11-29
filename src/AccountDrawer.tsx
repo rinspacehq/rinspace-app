@@ -9,8 +9,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DrawerAccount } from './accountDrawerBridge';
 
 const labels = {
-  zh: { title: '个人账户', signIn: '登录', app: '关于 App', update: '可用更新', recent: '最近阅读', close: '关闭', profile: '个人主页', bookmarks: '收藏', writing: '创作中心', wallet: '钱包', settings: '设置', signOut: '退出登录', confirmSignOut: '退出当前账户？', cancel: '取消' },
-  en: { title: 'Your account', signIn: 'Sign in', app: 'About the app', update: 'Update available', recent: 'Recently read', close: 'Close', profile: 'Profile', bookmarks: 'Bookmarks', writing: 'Creator center', wallet: 'Wallet', settings: 'Settings', signOut: 'Sign out', confirmSignOut: 'Sign out of this account?', cancel: 'Cancel' },
+  zh: { title: '个人账户', web: '在网页打开里世界', signIn: '登录', app: '关于 App', update: '可用更新', recent: '最近阅读', close: '关闭', profile: '个人主页', bookmarks: '收藏', writing: '创作中心', wallet: '钱包', settings: '设置', signOut: '退出登录', confirmSignOut: '退出当前账户？', cancel: '取消' },
+  en: { title: 'Your account', web: 'Open inner world on the web', signIn: 'Sign in', app: 'About the app', update: 'Update available', recent: 'Recently read', close: 'Close', profile: 'Profile', bookmarks: 'Bookmarks', writing: 'Creator center', wallet: 'Wallet', settings: 'Settings', signOut: 'Sign out', confirmSignOut: 'Sign out of this account?', cancel: 'Cancel' },
 };
 
 const light = { panel: '#f5f7fa', text: '#293a4d', secondary: '#526477', accent: '#295575', divider: '#d7e0e8', pressed: '#e4ebf2' };
@@ -19,9 +19,9 @@ const dark = { panel: '#0b1218', text: '#e6edf5', secondary: '#a5b5c5', accent: 
 export type DrawerAction = { type: 'close' | 'sign-out' | 'sign-in' | 'app-info' | 'recent' } | { type: 'navigate'; path: string };
 type Guest = Pick<DrawerAccount, 'dark' | 'language'>;
 
-type AppDrawer = { recent?: boolean; update?: string };
+type AppDrawer = { recent?: boolean; update?: string; innerWeb?: boolean };
 
-export function AccountDrawer({ account, app, onAction }: { account: DrawerAccount | Guest; app?: AppDrawer; onAction: (action: DrawerAction) => void }) {
+export function AccountDrawer({ account, app, side = 'right', onAction }: { side?: 'left' | 'right'; account: DrawerAccount | Guest; app?: AppDrawer; onAction: (action: DrawerAction) => void }) {
   const theme = account.dark ? dark : light;
   const copy = labels[account.language];
   const { width } = useWindowDimensions();
@@ -74,7 +74,7 @@ export function AccountDrawer({ account, app, onAction }: { account: DrawerAccou
       }}
     >
       <StatusBar barStyle={account.dark ? 'light-content' : 'dark-content'} />
-      <View style={styles.overlay}>
+      <View style={[styles.overlay, side === 'left' && { alignItems: 'flex-start' }]}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, { opacity: progress }]}>
           <Pressable accessible={false} style={styles.fill} onPress={() => finish({ type: 'close' })} />
         </Animated.View>
@@ -86,7 +86,7 @@ export function AccountDrawer({ account, app, onAction }: { account: DrawerAccou
             backgroundColor: theme.panel,
             paddingTop: insets.top,
             paddingBottom: insets.bottom,
-            transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [panelWidth, 0] }) }],
+            transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [side === 'left' ? -panelWidth : panelWidth, 0] }) }],
           }]}
         >
           <View style={styles.topRow}>
@@ -121,6 +121,10 @@ export function AccountDrawer({ account, app, onAction }: { account: DrawerAccou
                   <Text style={[styles.linkText, { color: theme.text }]}>{link.label}</Text>
                 </Pressable>
               ))}
+              {app?.innerWeb && <Pressable accessibilityRole="button"
+                onPress={() => finish({ type: 'navigate', path: '/explore?world=inner' })} style={styles.link}>
+                <Text style={[styles.linkText, { color: theme.text }]}>{copy.web}</Text>
+              </Pressable>}
               {app?.recent && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'recent' })} style={styles.link}>
                 <Text style={[styles.linkText, { color: theme.text }]}>{copy.recent}</Text>
               </Pressable>}

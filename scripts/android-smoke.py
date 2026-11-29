@@ -28,6 +28,9 @@ NATIVE_ARTICLE = 'rinspace-outer-content-'
 ARTICLE_BODY = 'rinspace-native-article-body'
 NATIVE_POST = 'rinspace-open-status-'
 NATIVE_DETAIL = 'rinspace-current-status-'
+SEARCH_FIELD = {'搜索词', 'Search query'}
+TOPICS = {'话题', 'Topics'}
+NEWS = {'新闻', 'News'}
 OUTPUT = Path('device-evidence')
 
 
@@ -52,8 +55,8 @@ def tap(position):
     adb('shell', 'input', 'tap', *(str(coordinate) for coordinate in position))
 
 
-def find_control(labels, resource_prefix=None, retry_network=False):
-    expiry = time.monotonic() + 100
+def find_control(labels, resource_prefix=None, retry_network=False, timeout=100):
+    expiry = time.monotonic() + timeout
     labels = {label.casefold() for label in labels}
     retries = 2 if retry_network else 0
     next_retry = 0
@@ -113,6 +116,52 @@ def retry_outer_world(position):
     print('Android network retry passed: the requested outer-world page loaded after reconnection.')
 
 
+def screen_size():
+    sizes = re.findall(r'(\d+)x(\d+)', adb('shell', 'wm', 'size').decode())
+    return tuple(map(int, sizes[-1]))
+
+
+def check_bottom_navigation():
+    width, height = screen_size()
+    y = str(height * 43 // 100)
+    adb('shell', 'input', 'swipe', str(width * 14 // 100), y, str(width * 68 // 100), y, '320')
+    drawer_signin = find_control(SIGN_IN, timeout=30)
+    if drawer_signin[0] >= width / 2:
+        raise RuntimeError('The rightward gesture did not open a left-side drawer.')
+    capture('10-native-guest-drawer')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    tap(find_control(set(), 'rinspace-tab-search'))
+    find_control(SEARCH_FIELD)
+    find_control(TOPICS)
+    tap(find_control(NEWS))
+    capture('13-mobile-search-discovery')
+    tap(find_control(set(), 'rinspace-tab-notifications'))
+    find_control(SIGN_IN)
+    capture('14-mobile-notifications')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    find_control(set(), 'rinspace-root-compose')
+    print('Right swipe opened the left guest drawer. Search and Notifications are reachable at the bottom. Android Back returned to Home.', flush=True)
+
+
+def check_tablet_rail():
+    original = adb('shell', 'wm', 'density').decode()
+    override = re.search(r'Override density: (\d+)', original)
+    width, _height = screen_size()
+    density = max(100, min(160, width * 160 // 820))
+    try:
+        adb('shell', 'wm', 'density', str(density))
+        rail_tab = find_control(set(), 'rinspace-tab-search', timeout=35)
+        if rail_tab[0] >= width / 4:
+            raise RuntimeError('The wide layout did not place navigation on the left.')
+        tap(rail_tab)
+        find_control(SEARCH_FIELD)
+        capture('15-tablet-navigation-rail')
+        print('The wide display used the left navigation rail.', flush=True)
+    finally:
+        adb('shell', 'wm', 'density', override.group(1) if override else 'reset')
+    tap(find_control(set(), 'rinspace-tab-home'))
+
+
 def check_installed_version(expected):
     info = adb('shell', 'dumpsys', 'package', APP_ID).decode()
     version = re.search(r'versionName=(\S+)', info)
@@ -124,8 +173,8 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
     OUTPUT.mkdir(exist_ok=True)
     adb('shell', 'settings', 'put', 'secure', 'anr_show_background', '0')
     if os.environ.get('CHECK_ANDROID_UPGRADE') == 'true':
-        adb('install', 'previous/rinspace-app-0.1.1.apk', timeout=90)
-        check_installed_version('0.1.1')
+        adb('install', 'previous/rinspace-app-0.2.0.apk', timeout=90)
+        check_installed_version('0.2.0')
     adb('install', '-r', apk, timeout=90)
     if os.environ.get('CHECK_ANDROID_UPGRADE') == 'true':
         check_installed_version(json.loads(Path('app.json').read_text())['expo']['version'])
@@ -134,9 +183,8 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
     try:
         position = find_control(OUTER_SWITCH)
         if check_native_inner:
+            check_bottom_navigation()
             tap(find_control(ACCOUNT_DRAWER))
-            find_control(SIGN_IN)
-            capture('10-native-guest-drawer')
             tap(find_control(ABOUT))
             find_control(CHECK_UPDATES)
             capture('11-native-app-updates')
@@ -192,10 +240,20 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             capture('08-native-draft-restored')
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             find_control(set(), NATIVE_ARTICLE)
-            print('Native outer article and draft restore passed.', flush=True)
+            tap(find_control(set(), 'rinspace-tab-search'))
+            find_control(SEARCH_FIELD)
+            find_control(set(), 'rinspace-browse-books')
+            find_control(set(), 'rinspace-browse-tags')
+            find_control(set(), 'rinspace-browse-graph')
+            capture('16-outer-search-discovery')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            find_control(set(), NATIVE_ARTICLE)
+            print('Native outer article, draft restore and search destinations passed.', flush=True)
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         find_control(OUTER_SWITCH)
         capture('03-inner-after-back')
+        if check_native_inner:
+            check_tablet_rail()
         print('Android navigation smoke passed: cold launch, inner-to-outer switch, and system Back.')
     except (RuntimeError, subprocess.SubprocessError):
         try:

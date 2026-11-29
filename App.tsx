@@ -18,13 +18,11 @@ import { navigationTarget, siteOrigin } from './src/navigation';
 import type { Status } from './src/inner/api';
 import { useInnerSession } from './src/inner/auth';
 import { Compose } from './src/inner/Compose';
-import { InnerScreen, openComposer, signIn } from './src/inner/Screen';
+import { openComposer, signIn } from './src/inner/Screen';
 import type { Routes, StackNav } from './src/inner/Screen';
-import { InnerSearch } from './src/inner/Search';
 import { Profile, Topic } from './src/inner/Profile';
 import { Thread } from './src/inner/Thread';
 import { Bookmarks } from './src/inner/Bookmarks';
-import { Notifications } from './src/inner/Notifications';
 import { listenToReplies } from './src/inner/replyPush';
 import { nativeTarget } from './src/nativeLinks';
 import type { NativeTarget } from './src/nativeLinks';
@@ -33,7 +31,8 @@ import { Browse } from './src/outer/Browse';
 import { RecentArticles } from './src/outer/RecentArticles';
 import { AppInfo } from './src/updates/AppInfo';
 import { useUpdates } from './src/updates/useUpdates';
-import { OuterHome } from './src/outer/Home';
+import { NativeHome } from './src/shell/Home';
+import type { RootTab, World } from './src/shell/navigation';
 import { Article } from './src/outer/Article';
 import { ArticleEditor } from './src/outer/Editor';
 import { useOuterSession } from './src/outer/auth';
@@ -151,7 +150,6 @@ function RinspaceSite({ initialUrl, onInner }: { initialUrl: string; onInner: ()
 }
 
 const Stack = createNativeStackNavigator<Routes>();
-type World = 'inner' | 'outer';
 const worldKey = '@rinspace/current-world';
 
 function Navigation() {
@@ -159,9 +157,14 @@ function Navigation() {
   const auth = useInnerSession();
   const outer = useOuterSession();
   const updates = useUpdates();
-  const [outerDrawer, setOuterDrawer] = useState(false);
   const nav = useNavigationContainerRef<Routes>();
   const [world, setWorld] = useState<World>();
+  const [tab, setTab] = useState<RootTab>('home');
+  const activeTab = useRef<RootTab>('home');
+  const selectTab = useCallback((next: RootTab) => {
+    activeTab.current = next;
+    setTab(next);
+  }, []);
   const activeWorld = useRef<World | undefined>(undefined);
   const priorWorld = useRef<World | undefined>(undefined);
   const pendingLink = useRef<NativeTarget | undefined>(undefined);
@@ -171,8 +174,9 @@ function Navigation() {
     priorWorld.current = remember ? activeWorld.current : undefined;
     activeWorld.current = value;
     setWorld(value);
+    selectTab('home');
     void AsyncStorage.setItem(worldKey, value).catch(() => undefined);
-  }, []);
+  }, [selectTab]);
 
   const openTarget = useCallback((target: NativeTarget) => {
     if (!nav.isReady()) {
@@ -181,6 +185,7 @@ function Navigation() {
     }
     if (target.screen === 'Home') {
       chooseWorld(target.world);
+      selectTab('home');
       nav.navigate('Inner');
     } else if (target.screen === 'Profile') {
       chooseWorld('inner');
@@ -192,7 +197,7 @@ function Navigation() {
       chooseWorld(target.screen === 'Thread' ? 'inner' : 'outer');
       nav.navigate(target.screen, { id: target.id });
     }
-  }, [chooseWorld, nav]);
+  }, [chooseWorld, nav, selectTab]);
 
   useEffect(() => {
     let mounted = true;
@@ -208,12 +213,17 @@ function Navigation() {
     const links = Linking.addEventListener('url', ({ url }) => open(url));
     const removePush = listenToReplies(open);
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (nav.getCurrentRoute()?.name !== 'Inner' || !priorWorld.current) return false;
+      if (nav.getCurrentRoute()?.name !== 'Inner') return false;
+      if (activeTab.current !== 'home') {
+        selectTab('home');
+        return true;
+      }
+      if (!priorWorld.current) return false;
       chooseWorld(priorWorld.current, false);
       return true;
     });
     return () => { mounted = false; links.remove(); removePush(); back.remove(); };
-  }, [chooseWorld, nav, openTarget]);
+  }, [chooseWorld, nav, openTarget, selectTab]);
   const [posted, setPosted] = useState<{ status: Status; parent?: string }>();
   const currentPost = posted?.status.account.id === auth.session?.account.id ? posted : undefined;
   const baseTheme = palette.dark ? DarkTheme : DefaultTheme;
@@ -238,15 +248,6 @@ function Navigation() {
     else void outer.signIn();
   }
 
-  function outerDrawerAction(navigation: StackNav, action: DrawerAction) {
-    setOuterDrawer(false);
-    if (action.type === 'sign-in') signInOuter(navigation);
-    if (action.type === 'sign-out') void outer.signOut();
-    if (action.type === 'app-info') navigation.push('AppInfo');
-    if (action.type === 'recent') navigation.push('RecentArticles');
-    if (action.type === 'navigate') openLink(navigation, new URL(action.path, siteOrigin).href);
-  }
-
   return (
     <NavigationContainer ref={nav} theme={theme} onReady={() => {
       const next = pendingLink.current;
@@ -256,29 +257,10 @@ function Navigation() {
       <StatusBar style={palette.dark ? 'light' : 'dark'} />
       <Stack.Navigator screenOptions={{ headerBackButtonDisplayMode: 'minimal', headerTintColor: palette.accent }}>
         <Stack.Screen name="Inner" options={{ headerShown: false }}>
-          {({ navigation }) => world ? <View style={styles.screen}>
-            <View style={[StyleSheet.absoluteFill, world !== 'inner' && styles.hidden]}
-              pointerEvents={world === 'inner' ? 'auto' : 'none'} importantForAccessibility={world === 'inner' ? 'auto' : 'no-hide-descendants'}>
-              <InnerScreen navigation={navigation} auth={auth} posted={currentPost?.status}
-                onLink={url => openLink(navigation, url)} onOuter={() => chooseWorld('outer')} visible={world === 'inner'} update={updates.available?.version} />
-            </View>
-            <View style={[StyleSheet.absoluteFill, world !== 'outer' && styles.hidden]}
-              pointerEvents={world === 'outer' ? 'auto' : 'none'} importantForAccessibility={world === 'outer' ? 'auto' : 'no-hide-descendants'}>
-              <OuterHome inner={() => chooseWorld('inner')} token={outer.token} account={() => setOuterDrawer(true)} signIn={() => signInOuter(navigation)} loginBusy={outer.busy} loginError={outer.error}
-                open={item => navigation.push('Article', { id: item.id })} article={() => navigation.push('ArticleEditor')}
-                navigate={url => {
-                  const kind = url === '/tags' ? 'tags' : url === '/books' ? 'books' : url === '/search' ? 'search' : null;
-                  if (kind) navigation.push('Browse', { kind });
-                  else if (url === '/graph') navigation.push('Graph');
-                  else navigation.push('Web', { url });
-                }} visible={world === 'outer'} />
-              {outerDrawer && <AccountDrawer app={{ recent: true, update: updates.available?.version }}
-                account={outer.user
-                  ? { language: isChinese ? 'zh' : 'en', dark: palette.dark, name: outer.user.displayName || t('个人账户', 'Your account'), profilePath: '/me' }
-                  : { language: isChinese ? 'zh' : 'en', dark: palette.dark }}
-                onAction={action => outerDrawerAction(navigation, action)} />}
-            </View>
-          </View> : <Feedback loading />}
+          {({ navigation }) => world ? <NativeHome world={world} tab={tab} select={selectTab}
+            flip={() => chooseWorld(world === 'inner' ? 'outer' : 'inner')} auth={auth} outer={outer} navigation={navigation}
+            link={url => openLink(navigation, url)} signInOuter={() => signInOuter(navigation)}
+            update={updates.available?.version} posted={currentPost?.status} /> : <Feedback loading />}
         </Stack.Screen>
         <Stack.Screen name="AppInfo" options={{ title: t('关于 App', 'About the app') }}>
           {() => <AppInfo updates={updates} />}
@@ -303,18 +285,11 @@ function Navigation() {
             open={id => navigation.push('Article', { id })}
             openTag={(id, title) => navigation.push('Browse', { kind: 'tag', tagId: id, title })} />}
         </Stack.Screen>
-        <Stack.Screen name="Notifications" options={{ title: t('通知', 'Notifications') }}>
-          {({ navigation }) => auth.session ? <Notifications key={auth.session.account.id} token={auth.session.token}
-            open={id => navigation.push('Thread', { id })} /> : <Feedback message={t('请先登录', 'Sign in first')} />}
-        </Stack.Screen>
         <Stack.Screen name="Bookmarks" options={{ title: t('收藏', 'Bookmarks') }}>
           {({ navigation }) => auth.session ? <Bookmarks key={auth.session.account.id} token={auth.session.token} accountId={auth.session.account.id}
             open={id => navigation.push('Thread', { id })} reply={status => openComposer(navigation, auth, status)}
             link={url => openLink(navigation, url)} photo={(url, description) => navigation.push('Photo', { url, description })} /> :
             <Feedback message={t('请先登录', 'Sign in first')} />}
-        </Stack.Screen>
-        <Stack.Screen name="InnerSearch" options={{ title: t('搜索', 'Search') }}>
-          {({ navigation }) => <InnerSearch auth={auth} navigation={navigation} />}
         </Stack.Screen>
         <Stack.Screen name="Profile" options={{ title: t('个人主页', 'Profile') }}>
           {({ navigation, route }) => <Profile key={route.params.acct} acct={route.params.acct} auth={auth}
@@ -347,7 +322,7 @@ function Navigation() {
           </SafeAreaView>}
         </Stack.Screen>
         <Stack.Screen name="Web" options={{ title: t('芥子环', 'Rinspace') }}>
-          {({ navigation, route }) => <RinspaceSite initialUrl={route.params.url} onInner={() => { chooseWorld('inner'); navigation.popToTop(); }} />}
+          {({ navigation, route }) => <RinspaceSite initialUrl={route.params.url} onInner={() => { chooseWorld('inner'); selectTab('home'); navigation.popToTop(); }} />}
         </Stack.Screen>
       </Stack.Navigator>
     </NavigationContainer>
@@ -364,7 +339,6 @@ export default function App() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  hidden: { opacity: 0 },
   photo: { flex: 1, backgroundColor: '#121212' },
   light: { backgroundColor: '#ffffff' },
   dark: { backgroundColor: '#121212' },
