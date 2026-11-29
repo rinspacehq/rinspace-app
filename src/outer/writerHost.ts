@@ -16,8 +16,11 @@ type WriterMessage =
   | { type: 'session'; signedIn: boolean }
   | { type: 'leave'; request: number; pending: boolean };
 
-export function writerMessage(url: string, data: string): WriterMessage | undefined {
-  if (data.length > 160 || !isWriterPage(url)) return;
+export function writerMessage(sender: string, data: string, topLevelUrl: string): WriterMessage | undefined {
+  if (data.length > 160 || !isWriterPage(topLevelUrl)) return;
+  // Android's WebMessageListener reports the source origin. WKWebView and
+  // older Android WebViews report the complete frame URL.
+  if (sender !== siteOrigin && sender !== `${siteOrigin}/` && !isWriterPage(sender)) return;
   try {
     const message = JSON.parse(data);
     if (message?.type === 'session' && typeof message.signedIn === 'boolean') return message;
@@ -54,9 +57,16 @@ export const writerHostScript = `
     document.head.append(style);
     let session;
     let writer;
+    let mounted = false;
     let loginRequested = false;
     let leaveTimer;
     let lastInteraction = 0;
+
+    function applyPresentation() {
+      if (!mounted || !writer) return;
+      root.dataset.rinspaceAppWriter = session ? 'member' : 'guest';
+      writer.inert = !session;
+    }
 
     function update() {
       const page = location.pathname === path ? document.querySelector('main.markdown-writer-shell') : null;
@@ -78,8 +88,7 @@ export const writerHostScript = `
       if (session === signedIn && writer === page) return;
       writer = page;
       session = signedIn;
-      root.dataset.rinspaceAppWriter = signedIn ? 'member' : 'guest';
-      writer.inert = !signedIn;
+      applyPresentation();
       bridge.postMessage(JSON.stringify({ type: 'session', signedIn }));
     }
 
@@ -90,9 +99,12 @@ export const writerHostScript = `
     document.addEventListener('click', rememberInteraction, true);
     new MutationObserver(update).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-session-state'] });
     window.addEventListener('popstate', update);
-    update();
 
     window.rinspaceAppWriter = {
+      mount() {
+        mounted = true;
+        applyPresentation();
+      },
       signIn() {
         if (location.pathname !== path || session !== false) return;
         loginRequested = true;
@@ -116,5 +128,6 @@ export const writerHostScript = `
         check();
       },
     };
+    update();
   })(); true;
 `;

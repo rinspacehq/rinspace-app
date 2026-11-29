@@ -19,6 +19,7 @@ export function MarkdownPublisher({ navigation, accountId }: {
 }) {
   const palette = usePalette();
   const web = useRef<WebView<unknown>>(null);
+  const topLevelUrl = useRef(writerUrl);
   const [signedIn, setSignedIn] = useState<boolean>();
   const [legacyOwner, setLegacyOwner] = useState<string>();
   const [waiting, setWaiting] = useState(false);
@@ -88,13 +89,20 @@ export function MarkdownPublisher({ navigation, accountId }: {
         retry={() => web.current?.reload()} /></View>}
       injectedJavaScript={writerHostScript}
       injectedJavaScriptForMainFrameOnly
-      onLoadStart={() => setSignedIn(undefined)}
+      onLoadStart={({ nativeEvent }) => {
+        topLevelUrl.current = nativeEvent.url;
+        setSignedIn(undefined);
+      }}
       onMessage={({ nativeEvent }) => {
-        const message = writerMessage(nativeEvent.url, nativeEvent.data);
-        if (message?.type === 'session') setSignedIn(message.signedIn);
+        const message = writerMessage(nativeEvent.url, nativeEvent.data, topLevelUrl.current);
+        if (message?.type === 'session') {
+          setSignedIn(message.signedIn);
+          web.current?.injectJavaScript('window.rinspaceAppWriter?.mount(); true;');
+        }
         if (message?.type === 'leave' && message.request === exit.current?.request) finishLeave(message.pending);
       }}
       onNavigationStateChange={({ url }) => {
+        topLevelUrl.current = url;
         if (!isWriterPage(url)) setSignedIn(undefined);
       }}
       onShouldStartLoadWithRequest={request => {
