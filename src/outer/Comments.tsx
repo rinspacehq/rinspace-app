@@ -1,8 +1,9 @@
 import Feather from '@expo/vector-icons/Feather';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { useFocusEffect } from '@react-navigation/native';
 import MarkdownIt from 'markdown-it';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { ComponentProps, ComponentRef } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -17,6 +18,15 @@ import type { CommentOrder, CommentPage, CommentRequest, CommentTarget, CommentV
 import type { useOuterSession } from './auth';
 
 const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true });
+const stickerNames = ['happy', 'confused', 'angry', 'love', 'cry', 'laugh', 'wow', 'sad', 'cry_alt', 'smile_alt', 'wow_alt', 'no'];
+markdown.renderer.rules.text = (tokens, index) => markdown.utils.escapeHtml(tokens[index].content)
+  .replace(/:rin_([a-z_]+):/g, (token: string, name: string) => {
+    const sticker = stickerNames.indexOf(name);
+    if (sticker < 0) return token;
+    const filename = `${String(sticker + 1).padStart(2, '0')}_${name}.png`;
+    return `<img src="${siteOrigin}/assets/rin-stickers/${filename}" alt="${name}">`;
+  });
+
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const orderOptions = [{ order: 'hot', label: t('热门', 'Popular') }, { order: 'newest', label: t('最新', 'Latest') }] as const;
 type ComposerTarget = { mode: 'reply' | 'edit'; comment: PublicationComment };
@@ -26,6 +36,7 @@ export function Comments({ id, kind, title, authorUid, auth, onLink, signIn }: C
   onLink: (url: string) => void; signIn: () => void;
 }) {
   const palette = usePalette();
+  const headerHeight = useHeaderHeight();
   const { browser, ready, failed, call, retry } = useCommentSession();
   const [browserViewer, setBrowserViewer] = useState<{ id: string } | null>();
   const [viewerError, setViewerError] = useState(false);
@@ -246,7 +257,7 @@ export function Comments({ id, kind, title, authorUid, auth, onLink, signIn }: C
 
   return <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: palette.background }]}>
     {browser}
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}>
+    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} style={styles.screen}>
       <View style={[styles.toolbar, { backgroundColor: palette.surface, borderColor: palette.line }]}>
         <Text numberOfLines={2} style={[styles.title, { color: palette.text }]}>{title}</Text>
         <View style={[styles.sort, { backgroundColor: palette.background }]}>

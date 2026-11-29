@@ -306,7 +306,11 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             tap(find_control({'回复', 'Reply'}))
             find_control(set(), 'rinspace-comment-input')
             adb('shell', 'input', 'text', 'reply-draft')
-            find_control({'reply-draft'})
+            draft_position = find_control({'reply-draft'})
+            send_position = find_control(SIGN_IN)
+            if max(draft_position[1], send_position[1]) >= screen_size()[1] * 0.63:
+                capture('article-comment-input-obscured')
+                raise RuntimeError('The comment editor or action is obscured by the Android keyboard.')
             capture('28-native-article-comments')
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             find_control(set(), 'rinspace-native-comments')
