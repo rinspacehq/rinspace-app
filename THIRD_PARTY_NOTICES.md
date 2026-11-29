@@ -15,6 +15,8 @@
 | Expo Application、Expo Constants、Expo Notifications | [MIT](https://github.com/expo/expo/blob/main/LICENSE) |
 | Native HTML、React Native SVG | [Native HTML](https://github.com/native-html/render/blob/main/LICENSE) · [React Native SVG](https://github.com/software-mansion/react-native-svg/blob/main/LICENSE) |
 | markdown-it、dom-serializer | [markdown-it](https://github.com/markdown-it/markdown-it/blob/master/LICENSE) · [dom-serializer](https://github.com/cheeriojs/dom-serializer/blob/master/LICENSE) |
+| MathJax 4.1.3、MathJax New Computer Modern 4.1.3 SVG 字形 | [Apache-2.0](https://github.com/mathjax/MathJax-src/blob/4.1.3/LICENSE) · [字形包](https://www.npmjs.com/package/@mathjax/mathjax-newcm-font/v/4.1.3) |
+| base64-js 1.5.1 | [MIT](https://github.com/beatgammit/base64-js/blob/v1.5.1/LICENSE) |
 | d3-force | [ISC](https://github.com/d3/d3-force/blob/main/LICENSE) |
 | React | [MIT](https://github.com/facebook/react/blob/main/LICENSE) |
 | React Native | [MIT](https://github.com/facebook/react-native/blob/main/LICENSE) |

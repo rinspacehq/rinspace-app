@@ -3,6 +3,7 @@ import { siteOrigin } from './navigation.ts';
 export type NativeTarget =
   | { screen: 'Article'; id: string }
   | { screen: 'BookReader'; id: string; chapter?: string }
+  | { screen: 'TagDetail'; id: string }
   | { screen: 'Thread'; id: string }
   | { screen: 'Profile'; acct: string }
   | { screen: 'InnerTopic'; name: string }
@@ -32,6 +33,12 @@ export function nativeTarget(raw: string): NativeTarget | undefined {
       if (topic) {
         const name = decodeURIComponent(topic[1]);
         if (/^[\p{L}\p{M}\p{N}_]{1,128}$/u.test(name)) return { screen: 'InnerTopic', name };
+      }
+    } else {
+      const tag = /^\/tags\/(?:([1-9]\d{0,19})(?:\/(?:info(?:\/[^/]+)?|[^/]+))?|([^/]+)(?:\/info)?)\/?$/.exec(pathname);
+      if (tag) {
+        const id = decodeURIComponent(tag[1] || tag[2]);
+        if (id !== 'new' && /^[\p{L}\p{M}\p{N}_.-]{1,128}$/u.test(id) && !pathname.endsWith('/edit')) return { screen: 'TagDetail', id };
       }
     }
     if (pathname === '/' || pathname === '/home') return { screen: 'Home', world: url.searchParams.get('world') === 'inner' ? 'inner' : 'outer' };

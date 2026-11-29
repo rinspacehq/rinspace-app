@@ -90,7 +90,7 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
   const palette = usePalette();
   const [directory, setDirectory] = useState(false);
   const [failedCover, setFailedCover] = useState<string>();
-  const html = useMemo(() => doc.body ? articleHTML(doc.body) : '', [doc.body]);
+  const html = useMemo(() => doc.body ? articleHTML(doc.body, doc.markdownServerRender) : '', [doc.body, doc.markdownServerRender]);
   const outline = useMemo(() => articleOutline(html), [html]);
   const version = useMemo(() => readingVersion(html, doc.publicVersion), [doc.publicVersion, html]);
   const storage = `@rinspace/article-position/v1/${doc.id}`;
@@ -260,12 +260,6 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
             <Text style={[styles.stats, { color: palette.secondary }]}>{stats}</Text>
           </Pressable>}
         </View>
-        {outline.hasTextFormulas && <View style={[styles.formulaNotice, { backgroundColor: palette.background, borderColor: palette.line }]}>
-          <Text style={{ color: palette.secondary, flex: 1 }}>{t('公式显示为 LaTeX', 'Formulas shown as LaTeX')}</Text>
-          <Pressable accessibilityRole="button" onPress={() => openOriginal(pdf ?? contentUrl(doc))} style={styles.webLink}>
-            <Text style={{ color: palette.accent, fontWeight: '600' }}>{t('查看排版原文', 'View formatted article')}</Text>
-          </Pressable>
-        </View>}
         {savedCopy && <Feedback message={t('暂时无法更新，正在看本机副本', 'Couldn’t update. Showing the saved copy.')} retry={retry} />}
         {html ? <ArticleBody html={outline.html} onLink={onLink} onHeading={onHeading} onAnchor={anchor} /> :
           <Feedback message={doc.excerpt || t('这篇内容暂无可显示的正文', 'The article text is unavailable')} />}
@@ -305,9 +299,6 @@ const styles = StyleSheet.create({
   stats: { fontSize: 13, lineHeight: 19 },
   information: { gap: 4, marginTop: 10 },
   informationTitle: { fontSize: 17, fontWeight: '700', marginBottom: 4 },
-  formulaNotice: { gap: 8, paddingHorizontal: 10, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
-    borderWidth: StyleSheet.hairlineWidth, borderRadius: 8 },
-  webLink: { minHeight: 44, justifyContent: 'center' },
   directory: { flex: 1 },
   directoryHeader: { justifyContent: 'space-between', paddingVertical: 9, paddingHorizontal: 16, flexDirection: 'row',
     alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },

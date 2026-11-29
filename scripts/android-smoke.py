@@ -29,6 +29,7 @@ EDITOR = {'写文章', 'Write article'}
 ARTICLE_TITLE = {'文章标题', 'Article title'}
 NATIVE_ARTICLE = 'rinspace-outer-content-'
 ARTICLE_BODY = 'rinspace-native-article-body'
+NATIVE_EQUATION = 'rinspace-native-equation'
 NATIVE_POST = 'rinspace-open-status-'
 NATIVE_DETAIL = 'rinspace-current-status-'
 SEARCH_FIELD = {'搜索词', 'Search query'}
@@ -122,6 +123,25 @@ def retry_outer_world(position):
 def screen_size():
     sizes = re.findall(r'(\d+)x(\d+)', adb('shell', 'wm', 'size').decode())
     return tuple(map(int, sizes[-1]))
+
+
+def open_publication(path):
+    adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d',
+        f'https://rinspace.com{path}', '-n', f'{APP_ID}/.MainActivity')
+
+
+def check_equation(evidence):
+    width, height = screen_size()
+    for scroll in range(5):
+        try:
+            find_control(set(), NATIVE_EQUATION, timeout=8)
+            capture(evidence)
+            return
+        except RuntimeError:
+            if scroll == 4:
+                raise
+            x = str(width // 2)
+            adb('shell', 'input', 'swipe', x, str(height * 76 // 100), x, str(height * 31 // 100), '400')
 
 
 def check_bottom_navigation():
@@ -272,7 +292,23 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             capture('19-native-book-chapter')
             tap(find_control(set(), HOME_TAB))
             find_control(set(), NATIVE_ARTICLE)
-            print('The article, tags and book reader returned to the outer home. Native book details and chapter reading passed.', flush=True)
+            open_publication('/a/265')
+            find_control(set(), ARTICLE_BODY, retry_network=True)
+            check_equation('20-native-article-equation')
+            tap(find_control(set(), HOME_TAB))
+            find_control(set(), NATIVE_ARTICLE)
+            open_publication('/books/631/read')
+            find_control(set(), 'rinspace-native-book-chapter')
+            check_equation('21-native-book-equation')
+            tap(find_control(set(), HOME_TAB))
+            find_control(set(), NATIVE_ARTICLE)
+            open_publication('/tags/tag-10841')
+            find_control(set(), 'rinspace-native-tag-wiki')
+            find_control({'Start writing the Tag knowledge entry here.'})
+            capture('22-native-tag-wiki')
+            tap(find_control(set(), HOME_TAB))
+            find_control(set(), NATIVE_ARTICLE)
+            print('Native article and book equations rendered. The tag wiki loaded and each detail returned to the outer home.', flush=True)
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         find_control(INNER_PAGE)
         capture('03-inner-after-back')

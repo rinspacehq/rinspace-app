@@ -51,6 +51,10 @@ export type BookPage = {
   pageCount?: number;
 };
 export type BookReview = { id: string; author: string; title?: string; body?: string; score: number };
+export type PublicTag = {
+  tag_id: string; displayName?: string; name?: string; slug_name?: string;
+  html?: string; parsedText?: string; excerpt?: string; publicationPdf?: PublicDocument['publicationPdf'];
+};
 
 interface FeedResponse {
   stream: PublicEntry[];
@@ -79,11 +83,16 @@ export function outerBookReviews(id: string, signal: AbortSignal) {
   );
 }
 
+export function outerTag(id: string, signal: AbortSignal) {
+  const query = new URLSearchParams({ [/^\d+$/.test(id) ? 'tag_id' : 'tag_name']: id });
+  return request<PublicTag>(`/api/tag?${query}`, { signal });
+}
+
 export function publicationPdfUrl(entry: Pick<PublicDocument, 'id' | 'type' | 'publicationPdf'>) {
   const edition = entry.publicationPdf;
   if (!edition || !/^[1-9]\d{0,18}$/.test(entry.id) || typeof edition.version !== 'string' ||
     !edition.version || !/^[a-f0-9]{64}$/.test(edition.sha256)) return undefined;
-  const kind = entry.type === 'book' ? 'book' : 'article';
+  const kind = entry.type === 'book' || entry.type === 'tag' ? entry.type : 'article';
   const query = new URLSearchParams({ version: edition.version, sha256: edition.sha256 });
   return `${siteOrigin}/reader/pdf/publication/${kind}/${entry.id}?${query}`;
 }

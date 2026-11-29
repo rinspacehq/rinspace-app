@@ -219,6 +219,9 @@ function Navigation() {
     } else if (target.screen === 'BookReader') {
       chooseWorld('outer');
       nav.navigate('BookReader', { id: target.id, chapter: target.chapter });
+    } else if (target.screen === 'TagDetail') {
+      chooseWorld('outer');
+      nav.navigate('Browse', { kind: 'tag', tagId: target.id });
     } else {
       chooseWorld(target.screen === 'Thread' ? 'inner' : 'outer');
       nav.navigate(target.screen, { id: target.id });
@@ -267,6 +270,7 @@ function Navigation() {
     const target = nativeTarget(raw);
     if (target?.screen === 'Article' || target?.screen === 'Thread') navigation.push(target.screen, { id: target.id });
     else if (target?.screen === 'BookReader') navigation.push('BookReader', { id: target.id, chapter: target.chapter });
+    else if (target?.screen === 'TagDetail') navigation.push('Browse', { kind: 'tag', tagId: target.id });
     else if (target?.screen === 'Profile') navigation.push('Profile', { acct: target.acct });
     else if (target?.screen === 'InnerTopic') navigation.push('InnerTopic', { name: target.name });
     else if (target?.screen === 'Home') openTarget(target);
@@ -323,9 +327,10 @@ function Navigation() {
             openTag={(id, title) => navigation.push('Browse', { kind: 'tag', tagId: id, title })} />}
         </Stack.Screen>
         <Stack.Screen name="Browse" options={({ route }) => ({ title: route.params.title
-          ?? (route.params.kind === 'books' ? t('书库', 'Library') : route.params.kind === 'tags' ? t('标签', 'Tags') : t('搜索', 'Search')) })}>
+          ?? (route.params.kind === 'books' ? t('书库', 'Library') : route.params.kind === 'search' ? t('搜索', 'Search') : t('标签', 'Tags')) })}>
           {({ navigation, route }) => <Browse kind={route.params.kind} tagId={route.params.tagId}
             open={id => navigation.push('Article', { id })}
+            onLink={url => openLink(navigation, url)}
             openTag={(id, title) => navigation.push('Browse', { kind: 'tag', tagId: id, title })} />}
         </Stack.Screen>
         <Stack.Screen name="Bookmarks" options={{ title: t('收藏', 'Bookmarks') }}>

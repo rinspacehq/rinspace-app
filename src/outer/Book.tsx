@@ -247,8 +247,6 @@ export function BookReader({ id, chapter: initial, navigation, onLink }: {
   }
   if (!page) return <Feedback loading={!error} message={error ? t('暂时无法加载本章', 'Couldn’t load this chapter') : undefined}
     retry={error ? () => setAttempt(value => value + 1) : undefined} />;
-  const pdf = publicationPdfUrl({ id, type: 'book', publicationPdf: page.post.publicationPdf });
-
   return <>
     <ScrollView key={page.page.id} ref={scroll} style={{ backgroundColor: palette.surface }} contentContainerStyle={styles.detail}>
       <View ref={content} collapsable={false} style={[styles.page, styles.reading]}>
@@ -256,7 +254,6 @@ export function BookReader({ id, chapter: initial, navigation, onLink }: {
           retry={() => setAttempt(value => value + 1)} /> : null}
         <Text accessibilityRole="header" testID="rinspace-native-book-chapter" style={[styles.title, { color: palette.text }]}>{sectionTitle(page.page.text)}</Text>
         {page.pageCount && page.pageIndex !== undefined ? <Text style={{ color: palette.secondary }}>{page.pageIndex + 1} / {page.pageCount}</Text> : null}
-        {outline.hasTextFormulas && pdf && <PublicationLink icon="file-text" title={t('在 PDF 中查看公式', 'View formulas in PDF')} onPress={() => onLink(pdf)} />}
         <ArticleBody html={outline.html} onLink={onLink} onHeading={moveToAnchor} onAnchor={href => {
           try {
             const target = decodeURIComponent(href.slice(1));
