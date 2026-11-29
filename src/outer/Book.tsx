@@ -41,8 +41,8 @@ function ChapterRows({ chapters, open, current }: {
   </Pressable>)}</>;
 }
 
-export function BookDetail({ doc, open, openTag, onLink, openOriginal, loading, refresh, savedCopy }: {
-  doc: PublicDocument; open: (chapter?: string) => void; openTag: OpenTag;
+export function BookDetail({ doc, open, openComments, openTag, onLink, openOriginal, loading, refresh, savedCopy }: {
+  doc: PublicDocument; open: (chapter?: string) => void; openComments: () => void; openTag: OpenTag;
   onLink: (url: string) => void; openOriginal: (url: string) => void;
   loading: boolean; refresh: () => void; savedCopy: boolean;
 }) {
@@ -138,6 +138,8 @@ export function BookDetail({ doc, open, openTag, onLink, openOriginal, loading, 
             <Text style={{ color: palette.onAccent, fontWeight: '700' }}>{t('开始阅读', 'Start reading')}</Text>
           </Pressable>
         </View>}
+        <PublicationLink title={t('查看评论', 'View comments')} icon="message-square"
+          testID="rinspace-book-comments" onPress={openComments} />
       </View>
       {savedCopy && <Feedback message={t('暂时无法更新，正在看本机副本', 'Couldn’t update. Showing the saved copy.')} retry={refresh} />}
       {introductionHtml ? <View style={[styles.card, card]}>

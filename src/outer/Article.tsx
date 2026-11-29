@@ -70,6 +70,7 @@ export function Article({ id, navigation, onLink, accountId, edit, openOriginal,
     retry={!loading && error !== 404 ? retry : undefined} />;
 
   if (doc.type === 'book') return <BookDetail key={doc.id} doc={doc} onLink={onLink} openTag={openTag} openOriginal={openOriginal}
+    openComments={() => navigation.push('Comments', { id: doc.id, kind: 'book', title: doc.title, authorUid: doc.authorUid })}
     open={chapter => navigation.push('BookReader', { id: doc.id, chapter })} loading={loading} refresh={retry} savedCopy={error !== undefined} />;
 
   return <ArticleReader key={doc.id} navigation={navigation} doc={doc} accountId={accountId} edit={edit} onLink={onLink} openOriginal={openOriginal} openTag={openTag}
@@ -201,6 +202,10 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
     `${number(doc.readCount)} 次阅读 · ${number(doc.commentCount)} 条评论 · ${number(doc.favoriteCount)} 次收藏 · ${number(doc.shareCount)} 次转发`,
     `${number(doc.readCount)} views · ${number(doc.commentCount)} comments · ${number(doc.favoriteCount)} saves · ${number(doc.shareCount)} shares`,
   );
+  const openComments = () => {
+    if (doc.type === 'blog') navigation.push('Comments', { id: doc.id, kind: 'blog', title: doc.title, authorUid: doc.authorUid });
+    else openOriginal(`${contentUrl(doc)}#comments`);
+  };
   const firstLevel = outline.headings.reduce((min, heading) => Math.min(min, heading.level), 6);
 
   return <>
@@ -231,7 +236,7 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
         <Text testID="rinspace-native-article-body" accessibilityRole="header" style={[styles.title, { color: palette.accent }]}>{doc.title}</Text>
         <View style={[styles.byline, { borderColor: palette.line }]}>
           <Byline doc={doc} onLink={onLink} showDate />
-          {doc.type !== 'announcement' && <Pressable accessibilityRole="link" onPress={() => openOriginal(`${contentUrl(doc)}#comments`)}>
+          {doc.type !== 'announcement' && <Pressable accessibilityRole="button" testID="rinspace-article-comments" onPress={openComments}>
             <Text style={[styles.stats, { color: palette.secondary }]}>{stats}</Text>
           </Pressable>}
         </View>
@@ -247,7 +252,7 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
           {source && <PublicationLink title={t('Gitea 源码', 'Gitea source')} icon="code" onPress={() => onLink(source)} />}
           {pdf && <PublicationLink title={t('查看 PDF', 'View PDF')} icon="file-text" onPress={() => openOriginal(pdf)} />}
           {doc.type !== 'announcement' && <PublicationLink title={t('查看评论', 'View comments')} icon="message-square"
-            onPress={() => openOriginal(`${contentUrl(doc)}#comments`)} />}
+            onPress={openComments} />}
         </View>}
       </View>
     </ScrollView>
