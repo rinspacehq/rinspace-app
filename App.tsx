@@ -37,6 +37,7 @@ import { isHome } from './src/shell/navigation';
 import type { OuterSection, RootTab, World } from './src/shell/navigation';
 import { Article } from './src/outer/Article';
 import { BookReader } from './src/outer/Book';
+import { Comments } from './src/outer/Comments';
 import { ArticleEditor } from './src/outer/Editor';
 import { MarkdownPublisher } from './src/outer/MarkdownPublisher';
 import { useOuterSession } from './src/outer/auth';
@@ -320,6 +321,10 @@ function Navigation() {
             edit={id => navigation.push('ArticleEditor', { id })} onLink={url => openLink(navigation, url)}
             openOriginal={url => navigation.push('Web', { url })}
             openTag={(tagId, title) => navigation.push('Browse', { kind: 'tag', tagId, title })} />}
+        </Stack.Screen>
+        <Stack.Screen name="Comments" options={{ title: t('评论', 'Comments') }}>
+          {({ navigation, route }) => <Comments {...route.params} auth={outer}
+            onLink={url => openLink(navigation, url)} signIn={() => navigation.push('Web', { url: '/me' })} />}
         </Stack.Screen>
         <Stack.Screen name="BookReader" options={{ title: t('阅读', 'Read') }}>
           {({ navigation, route }) => <BookReader key={route.params.id} navigation={navigation} id={route.params.id}

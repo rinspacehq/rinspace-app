@@ -6,6 +6,7 @@ import { FeedPicker, PageHeader } from '../shell/layout';
 import type { Feed, Status } from './api';
 import type { InnerSession } from './auth';
 import type { BrowseKind } from '../outer/Browse';
+import type { CommentTarget } from '../outer/commentApi';
 import type { ReplyTarget } from './Compose';
 import { Timeline } from './Timeline';
 import { t, usePalette } from './ui';
@@ -13,6 +14,7 @@ import { t, usePalette } from './ui';
 export type Routes = {
   Inner: undefined;
   Article: { id: string };
+  Comments: CommentTarget & { title: string; authorUid?: string };
   BookReader: { id: string; chapter?: string };
   ArticleEditor: { id?: string; legacyOwner?: string } | undefined;
   MarkdownPublish: undefined;

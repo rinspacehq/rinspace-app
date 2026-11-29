@@ -53,11 +53,11 @@ export function Byline({ doc, onLink, showDate = false, name = doc.author }: {
   </View>;
 }
 
-export function PublicationLink({ title, icon, onPress }: {
-  title: string; icon: 'file-text' | 'code' | 'message-square' | 'star'; onPress: () => void;
+export function PublicationLink({ title, icon, onPress, testID }: {
+  title: string; icon: 'file-text' | 'code' | 'message-square' | 'star'; onPress: () => void; testID?: string;
 }) {
   const palette = usePalette();
-  return <Pressable accessibilityRole="link" onPress={onPress}
+  return <Pressable accessibilityRole="link" testID={testID} onPress={onPress}
     style={({ pressed }) => [styles.link, { backgroundColor: pressed ? palette.background : palette.surface, borderColor: palette.line }]}>
     <Feather name={icon} size={17} color={palette.accent} />
     <Text style={{ color: palette.accent, flex: 1, fontWeight: '600' }}>{title}</Text>
