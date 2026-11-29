@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { FeedPicker, PageHeader } from '../shell/layout';
 
 import { Action, Feedback, t, usePalette } from '../inner/ui';
 import { readPublicCache, writePublicCache } from '../publicCache';
-import { fromSite, outerFeed, pageSize } from './api';
+import { outerFeed, pageSize } from './api';
 import type { OuterMode, PublicEntry } from './api';
+import { ContentCard } from './ContentCard';
 
 const modes: { key: OuterMode; text: string }[] = [
   { key: 'hot', text: t('热门', 'Popular') },
@@ -15,27 +16,10 @@ const modes: { key: OuterMode; text: string }[] = [
   { key: 'my', text: t('我的', 'Mine') },
 ];
 
-export function ContentCard({ item, open }: { item: PublicEntry; open: () => void }) {
-  const palette = usePalette();
-  const cover = item.coverUrl ? fromSite(item.coverUrl) : undefined;
-  const label = item.type === 'blog' ? t('文章', 'Article') : item.type === 'book' ? t('书籍', 'Book')
-    : item.type === 'announcement' ? t('公告', 'Announcement') : t('讨论', 'Discussion');
-  return (
-    <Pressable testID={`rinspace-outer-content-${item.id}`} accessibilityRole="button" onPress={open}
-      style={({ pressed }) => [styles.card, { borderBottomColor: palette.line, backgroundColor: pressed ? palette.background : palette.surface }]}>
-      {cover && <Image accessibilityIgnoresInvertColors source={{ uri: cover }} style={[styles.cover, { backgroundColor: palette.background }]} />}
-      <View style={styles.cardBody}>
-        <Text style={[styles.hint, { color: palette.accent }]} numberOfLines={1}>{[label, ...(item.tags ?? []).slice(0, 2)].join(' · ')}</Text>
-        <Text style={[styles.cardTitle, { color: palette.text }]} numberOfLines={3}>{item.title}</Text>
-        <Text numberOfLines={1} style={{ color: palette.secondary }}>{item.author}</Text>
-        {item.excerpt ? <Text numberOfLines={3} style={[styles.excerpt, { color: palette.text }]}>{item.excerpt}</Text> : null}
-        <Text style={[styles.hint, { color: palette.secondary }]}>{t(`${item.readCount} 阅读`, `${item.readCount} reads`)}</Text>
-      </View>
-    </Pressable>
-  );
-}
-
-function Stream({ mode, active, token, open }: { mode: OuterMode; active: boolean; token?: string; open: (item: PublicEntry) => void }) {
+function Stream({ mode, active, token, open, openTag }: {
+  mode: OuterMode; active: boolean; token?: string; open: (item: PublicEntry) => void;
+  openTag: (id: string, title: string) => void;
+}) {
   const [items, setItems] = useState<PublicEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<'first' | 'next'>();
@@ -86,7 +70,7 @@ function Stream({ mode, active, token, open }: { mode: OuterMode; active: boolea
   return (
     <View style={[StyleSheet.absoluteFill, !active && styles.hidden]} pointerEvents={active ? 'auto' : 'none'}
       importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
-      <FlatList data={items} contentContainerStyle={{ paddingBottom: 76 }} keyExtractor={item => item.id} renderItem={({ item }) => <ContentCard item={item} open={() => open(item)} />}
+      <FlatList data={items} contentContainerStyle={styles.stream} keyExtractor={item => item.id} renderItem={({ item }) => <ContentCard item={item} open={() => open(item)} openTag={openTag} />}
         onRefresh={() => void load(true)} refreshing={busy && items.length > 0 && page.current > 0}
         onEndReached={() => { if (active && !failure) void load(false); }} onEndReachedThreshold={0.45}
         ListEmptyComponent={!failure ? <Feedback loading={busy} message={busy ? undefined : t('还没有内容', 'Nothing here yet')} /> : undefined}
@@ -96,8 +80,9 @@ function Stream({ mode, active, token, open }: { mode: OuterMode; active: boolea
   );
 }
 
-export function OuterHome({ open, leading, signIn, token, visible, loginBusy, loginError }: {
+export function OuterHome({ open, openTag, leading, signIn, token, visible, loginBusy, loginError }: {
   open: (item: PublicEntry) => void;
+  openTag: (id: string, title: string) => void;
   leading: ReactNode;
   signIn: () => void;
   token?: string;
@@ -120,7 +105,7 @@ export function OuterHome({ open, leading, signIn, token, visible, loginBusy, lo
       <View style={styles.page}>
         {modes.map(item => (token || item.key === 'hot' || item.key === 'latest') &&
           <Stream key={item.key} mode={item.key} active={visible && mode === item.key}
-            token={item.key === 'hot' || item.key === 'latest' ? undefined : token} open={open} />)}
+            token={item.key === 'hot' || item.key === 'latest' ? undefined : token} open={open} openTag={openTag} />)}
         {restricted && !token && <View>
           <Feedback message={t('登录后查看这部分内容', 'Sign in to view this feed')} />
           <Action label={t('登录', 'Sign in')} disabled={loginBusy} onPress={signIn} />
@@ -132,12 +117,7 @@ export function OuterHome({ open, leading, signIn, token, visible, loginBusy, lo
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
+  stream: { paddingTop: 8, paddingBottom: 76 },
   hidden: { opacity: 0 },
-  card: { flexDirection: 'row-reverse', gap: 12, paddingHorizontal: 15, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, alignItems: 'flex-start' },
-  cardBody: { flex: 1, gap: 5 },
-  cardTitle: { fontSize: 19, lineHeight: 25, fontWeight: '700' },
-  excerpt: { fontSize: 15, lineHeight: 21 },
-  hint: { fontSize: 12 },
-  cover: { width: 71, height: 88, borderRadius: 6, marginTop: 3 },
   loginError: { paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
 });

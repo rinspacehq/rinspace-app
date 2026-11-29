@@ -12,11 +12,19 @@ export interface PublicEntry {
   status?: string;
   publishedAt?: string;
   createdAt?: string;
+  contentUpdatedAt?: string;
+  updatedAt?: string;
   excerpt: string;
   tags: string[];
+  tag_items?: { tag_id: string; display_name?: string; slug_name: string }[];
   coverUrl?: string;
   readCount: number;
   commentCount: number;
+  likeCount?: number;
+  favoriteCount?: number;
+  shareCount?: number;
+  book?: { bookTitle?: string; seriesTitle?: string; numberOfPages?: number };
+  bookRating?: { averageScore?: number; reviewCount?: number };
   editor?: string;
 }
 

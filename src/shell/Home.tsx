@@ -77,6 +77,7 @@ export function NativeHome({ world, tab, select, flip, navigation, auth, outer, 
     : disclosure;
   const showing = (worldTab: RootTab, inInner = inner) => tab === worldTab && inInner === inner;
   const openArticle = (id: string) => navigation.push('Article', { id });
+  const openTag = (tagId: string, title: string) => navigation.push('Browse', { kind: 'tag', tagId, title });
 
   return <>
     <RootFrame world={world} tab={tab} drawerOpen={drawer} openDrawer={openDrawer} select={select} flip={flip}
@@ -88,13 +89,13 @@ export function NativeHome({ world, tab, select, flip, navigation, auth, outer, 
       </Pane>
       <Pane active={showing('home', false)}>
         <OuterHome token={outer.token} leading={leading} signIn={signInOuter} loginBusy={outer.busy} loginError={outer.error}
-          open={item => openArticle(item.id)} visible={focused && showing('home', false)} />
+          open={item => openArticle(item.id)} openTag={openTag} visible={focused && showing('home', false)} />
       </Pane>
       <Pane active={showing('search', true)}>
         <InnerSearch auth={auth} navigation={navigation} leading={leading} active={focused && showing('search', true)} />
       </Pane>
       <Pane active={showing('search', false)}>
-        <Browse kind="search" leading={leading} open={openArticle} openTag={(id, title) => navigation.push('Browse', { kind: 'tag', tagId: id, title })}
+        <Browse kind="search" leading={leading} open={openArticle} openTag={openTag}
           discovery={<BrowseEntrypoints open={kind => kind === 'graph' ? navigation.push('Graph') : navigation.push('Browse', { kind })} />} />
       </Pane>
       <Pane active={showing('notifications')}>
