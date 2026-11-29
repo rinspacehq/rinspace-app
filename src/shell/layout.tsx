@@ -33,13 +33,27 @@ export function RootFrame({ children, world, tab, drawerOpen, openDrawer, select
   const { width } = useWindowDimensions();
   const focused = useIsFocused();
   const wide = usesRail(width);
-  const swipe = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (event, gesture) => focused && !drawerOpen && !wide
-      && event.nativeEvent.touches.length === 1 && drawerSwipe(gesture, width, 'start'),
-    onPanResponderRelease: (_event, gesture) => {
-      if (focused && !drawerOpen && drawerSwipe(gesture, width, 'finish')) openDrawer();
-    },
-  }), [drawerOpen, focused, openDrawer, wide, width]);
+  const swipe = useMemo(() => {
+    let start: { x: number; y: number } | undefined;
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: event => {
+        const { touches, pageX, pageY } = event.nativeEvent;
+        // PanResponder sets its x0 when it is granted the gesture.
+        start = touches.length === 1 ? { x: pageX, y: pageY } : undefined;
+        return false;
+      },
+      onMoveShouldSetPanResponderCapture: (event, gesture) => focused && !drawerOpen && !wide
+        && event.nativeEvent.touches.length === 1 && start !== undefined
+        && drawerSwipe({ ...gesture, x0: start.x }, width, 'start'),
+      onPanResponderRelease: (event, gesture) => {
+        if (focused && !drawerOpen && start && drawerSwipe({
+          x0: start.x, dx: event.nativeEvent.pageX - start.x, dy: event.nativeEvent.pageY - start.y, vx: gesture.vx,
+        }, width, 'finish')) openDrawer();
+        start = undefined;
+      },
+      onPanResponderTerminate: () => { start = undefined; },
+    });
+  }, [drawerOpen, focused, openDrawer, wide, width]);
   const actionLabel = world === 'inner' ? t('发推文', 'New post') : t('写文章', 'Write article');
   const flipLabel = world === 'inner' ? t('翻到表世界', 'Flip to the outer world') : t('翻到里世界', 'Flip to the inner world');
   const destination = world === 'inner' ? t('表世界', 'Outer world') : t('里世界', 'Inner world');
