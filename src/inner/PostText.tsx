@@ -1,7 +1,7 @@
 import { parseDocument } from 'htmlparser2';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
-import { Text } from 'react-native';
+import { Image, Text } from 'react-native';
 import type { TextProps } from 'react-native';
 
 import { siteOrigin } from '../navigation';
@@ -26,7 +26,13 @@ function renderNode(node: HtmlNode, key: string, onLink: (url: string) => void, 
   }
   if (node.name === 'strong' || node.name === 'b') return <Text key={key} style={{ fontWeight: '700' }}>{children}</Text>;
   if (node.name === 'em' || node.name === 'i') return <Text key={key} style={{ fontStyle: 'italic' }}>{children}</Text>;
-  if (node.name === 'img') return node.attribs.alt ?? '';
+  if (node.name === 'img') {
+    const sticker = secureUrl(node.attribs.src);
+    if (world === 'outer' && sticker && sticker.startsWith(`${siteOrigin}/assets/rin-stickers/`)) {
+      return <Image key={key} source={{ uri: sticker }} accessibilityLabel={node.attribs.alt} style={{ width: 24, height: 24 }} />;
+    }
+    return node.attribs.alt ?? '';
+  }
   return <Text key={key}>{children}{node.name === 'p' || node.name === 'li' || node.name === 'blockquote' ? '\n' : ''}</Text>;
 }
 
