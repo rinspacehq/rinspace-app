@@ -9,6 +9,7 @@
 | Expo Vector Icons、Feather 图标 | [MIT](https://github.com/expo/vector-icons/blob/master/LICENSE) · [Feather](https://github.com/feathericons/feather/blob/main/LICENSE) |
 | React Navigation、Native Stack | [MIT](https://github.com/react-navigation/react-navigation/blob/main/LICENSE) |
 | React Native Screens | [MIT](https://github.com/software-mansion/react-native-screens/blob/main/LICENSE) |
+| React Native Gesture Handler | [MIT](https://github.com/software-mansion/react-native-gesture-handler/blob/v3.3.0/LICENSE) |
 | React Native Async Storage | [MIT](https://github.com/react-native-async-storage/async-storage/blob/main/LICENSE) |
 | htmlparser2 | [MIT](https://github.com/fb55/htmlparser2/blob/master/LICENSE) |
 | Expo Application、Expo Constants、Expo Notifications | [MIT](https://github.com/expo/expo/blob/main/LICENSE) |

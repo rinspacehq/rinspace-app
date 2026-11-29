@@ -18,9 +18,9 @@ export function drawerSwipe(swipe: Swipe, width: number, phase: 'start' | 'finis
   return phase === 'start' || swipe.dx >= 72 || (swipe.dx >= 36 && swipe.vx >= 0.5);
 }
 
-export function drawerDismissal(dx: number, dy: number, vx: number, side: 'left' | 'right', width: number, phase: 'start' | 'finish') {
+export function drawerDismissal(dx: number, dy: number, vx: number, side: 'left' | 'right', width: number) {
   const direction = side === 'left' ? -1 : 1;
   const distance = dx * direction;
-  if (distance < 12 || distance <= Math.abs(dy) * 1.4) return false;
-  return phase === 'start' || distance >= width * 0.28 || (distance >= 30 && vx * direction >= 0.45);
+  if (distance <= Math.abs(dy) * 1.4) return false;
+  return distance >= width * 0.28 || (distance >= 30 && vx * direction >= 0.45);
 }

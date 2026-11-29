@@ -18,13 +18,12 @@ test('only the visible home timeline or community stream switches worlds', () =>
 });
 
 test('a drawer follows its closing direction without claiming vertical scrolling', () => {
-  assert.equal(drawerDismissal(-22, 7, 0, 'left', 312, 'start'), true);
-  assert.equal(drawerDismissal(-115, 35, -0.1, 'left', 312, 'finish'), true);
-  assert.equal(drawerDismissal(-34, 5, -0.55, 'left', 312, 'finish'), true);
-  assert.equal(drawerDismissal(-35, 54, -0.55, 'left', 312, 'start'), false);
-  assert.equal(drawerDismissal(115, 8, 0.55, 'left', 312, 'start'), false);
-  assert.equal(drawerDismissal(-35, 5, -0.1, 'left', 312, 'finish'), false);
-  assert.equal(drawerDismissal(116, 5, 0, 'right', 312, 'finish'), true);
+  assert.equal(drawerDismissal(-115, 35, -0.1, 'left', 312), true);
+  assert.equal(drawerDismissal(-34, 5, -0.55, 'left', 312), true);
+  assert.equal(drawerDismissal(-35, 54, -0.55, 'left', 312), false);
+  assert.equal(drawerDismissal(115, 8, 0.55, 'left', 312), false);
+  assert.equal(drawerDismissal(-35, 5, -0.1, 'left', 312), false);
+  assert.equal(drawerDismissal(116, 5, 0, 'right', 312), true);
 });
 
 test('swipe opens the left drawer with deliberate horizontal movement', () => {
