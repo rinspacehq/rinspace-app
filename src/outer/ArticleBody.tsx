@@ -4,15 +4,48 @@ import type { ComponentRef } from 'react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import RenderHTML, { HTMLElementModel, HTMLContentModel } from '@native-html/render';
-import type { CustomRendererProps, CustomTagRendererRecord, TBlock } from '@native-html/render';
+import type { CustomRendererProps, CustomTagRendererRecord, TBlock, TPhrasing, TText } from '@native-html/render';
 import { SvgXml } from 'react-native-svg';
 
 import { fromSite, markedSection } from './api';
 import { usePalette } from '../inner/ui';
+import { MathEquation } from './MathEquation';
+import { mathMarkup } from './mathMarkup';
+import { storedMarkdownHtml } from './reading';
 
 const markdown = new MarkdownIt({ linkify: true, html: false, breaks: false });
+markdown.inline.ruler.before('escape', 'rinspace_math', (state, silent) => {
+  const { src, pos, posMax } = state;
+  const pair = [
+    ['$$', '$$'], ['\\[', '\\]'], ['\\(', '\\)'], ['$', '$'],
+  ].find(([start]) => src.startsWith(start, pos));
+  if (!pair) return false;
+  const [start, close] = pair;
+  const display = start === '$$' || start === '\\[';
+  const offset = pos + start.length;
+  if (start === '$' && /\s/.test(src[offset] ?? ' ')) return false;
+  let end = src.indexOf(close, offset);
+  while (end >= 0 && src[end - 1] === '\\' && close === '$') end = src.indexOf(close, end + 1);
+  if (end <= offset || end + close.length > posMax) return false;
+  if (start === '$' && (/\s/.test(src[end - 1]) || /\d/.test(src[end + 1] ?? ''))) return false;
+  const formula = src.slice(offset, end).trim();
+  if (!formula) return false;
+  if (!silent) {
+    const token = state.push('rinspace_math', '', 0);
+    token.content = formula;
+    token.meta = { display };
+  }
+  state.pos = end + close.length;
+  return true;
+});
+markdown.renderer.rules.rinspace_math = (tokens, index) => {
+  const token = tokens[index];
+  return mathMarkup(token.content, Boolean(token.meta?.display));
+};
 const models = {
   svg: HTMLElementModel.fromCustomModel({ tagName: 'svg', contentModel: HTMLContentModel.block }),
+  'rin-math-inline': HTMLElementModel.fromCustomModel({ tagName: 'rin-math-inline', contentModel: HTMLContentModel.textual }),
+  'rin-math-block': HTMLElementModel.fromCustomModel({ tagName: 'rin-math-block', contentModel: HTMLContentModel.block }),
 };
 
 function Diagram({ tnode }: CustomRendererProps<TBlock>) {
@@ -37,7 +70,11 @@ function Diagram({ tnode }: CustomRendererProps<TBlock>) {
   );
 }
 
-export function articleHTML(body: string) {
+export function articleHTML(body: string, useServerRender?: boolean) {
+  if (useServerRender) {
+    const html = storedMarkdownHtml(markedSection(body, 'RIN_MARKDOWN_RENDER'));
+    if (html) return html;
+  }
   for (const marker of ['RIN_MARKDOWN', 'RIN_WRITER']) {
     const html = markedSection(body, marker);
     if (html) return html;
@@ -72,14 +109,21 @@ export function ArticleBody({ html, onLink, onHeading, onAnchor }: {
 }) {
   const windowWidth = useWindowDimensions().width;
   const [width, setWidth] = useState(0);
+  const contentWidth = width || Math.max(1, Math.min(720, windowWidth - 52));
   const palette = usePalette();
   const source = useMemo(() => ({ html, baseUrl: 'https://rinspace.com' }), [html]);
   const renderers = useMemo<CustomTagRendererRecord>(() => {
-    const base: CustomTagRendererRecord = { svg: Diagram };
+    const Formula = ({ tnode }: CustomRendererProps<TBlock | TText | TPhrasing>) => {
+      const source = tnode.attributes['data-rin-math-source'];
+      if (!source) return null;
+      return <MathEquation source={source} format={tnode.attributes['data-rin-math-format'] === 'MathML' ? 'MathML' : 'TeX'}
+        label={tnode.attributes['data-rin-math-label'] || source} display={tnode.tagName === 'rin-math-block'} contentWidth={contentWidth} />;
+    };
+    const base: CustomTagRendererRecord = { svg: Diagram, 'rin-math-inline': Formula, 'rin-math-block': Formula };
     if (!onHeading) return base;
     const Heading = (props: CustomRendererProps<TBlock>) => <AnchoredHeading {...props} register={onHeading} />;
     return { ...base, h1: Heading, h2: Heading, h3: Heading, h4: Heading, h5: Heading, h6: Heading };
-  }, [onHeading]);
+  }, [contentWidth, onHeading]);
   const tags = useMemo(() => ({
     a: { color: palette.accent },
     p: { marginTop: 0, marginBottom: 12 },
@@ -88,7 +132,7 @@ export function ArticleBody({ html, onLink, onHeading, onAnchor }: {
   }), [palette.accent, palette.background, palette.line, palette.text]);
   return (
     <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
-      <RenderHTML contentWidth={width || Math.max(1, Math.min(720, windowWidth - 52))} source={source} customHTMLElementModels={models}
+      <RenderHTML contentWidth={contentWidth} source={source} customHTMLElementModels={models}
         renderers={renderers}
         ignoredDomTags={['script', 'style', 'iframe', 'object', 'embed', 'form', 'input']}
         enableCSSInlineProcessing={false}

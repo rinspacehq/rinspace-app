@@ -6,6 +6,8 @@ import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from
 import { request } from '../inner/api';
 import { Feedback, IconButton, t, usePalette } from '../inner/ui';
 import { ContentCard } from './ContentCard';
+import { TagWiki } from './TagWiki';
+import type { ResolvedTag } from './TagWiki';
 import type { PublicEntry } from './api';
 
 export type BrowseKind = 'books' | 'tags' | 'tag' | 'search';
@@ -42,13 +44,14 @@ async function browse(kind: BrowseKind, signal: AbortSignal, query: string, tagI
     .map(hit => ({ id: String(hit.id), title: hit.title, subtitle: [hit.author, hit.excerpt].filter(Boolean).join(' · '), tag: hit.objectType === 'tag' }));
 }
 
-export function Browse({ kind, tagId, open, openTag, leading, discovery }: {
+export function Browse({ kind, tagId, open, openTag, leading, discovery, onLink }: {
   kind: BrowseKind;
   tagId?: string;
   leading?: ReactNode;
   discovery?: ReactNode;
   open: (id: string) => void;
   openTag: (id: string, title: string) => void;
+  onLink?: (url: string) => void;
 }) {
   const palette = usePalette();
   const search = kind === 'search';
@@ -57,19 +60,22 @@ export function Browse({ kind, tagId, open, openTag, leading, discovery }: {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(!search);
   const [error, setError] = useState(false);
+  const [resolved, setResolved] = useState<ResolvedTag>();
+  const numericTagId = tagId && /^\d+$/.test(tagId) ? tagId : resolved?.lookup === tagId ? resolved?.id : undefined;
+  const waitingForTag = kind === 'tag' && !numericTagId;
 
   useEffect(() => {
-    if (search && !submitted.query) return;
+    if ((search && !submitted.query) || waitingForTag) return;
     const abort = new AbortController();
     setLoading(true);
     setError(false);
-    void browse(kind, abort.signal, submitted.query, tagId).then(result => {
+    void browse(kind, abort.signal, submitted.query, numericTagId).then(result => {
       if (!abort.signal.aborted) setRows(result);
     }).catch(() => { if (!abort.signal.aborted) setError(true); }).finally(() => {
       if (!abort.signal.aborted) setLoading(false);
     });
     return () => abort.abort();
-  }, [kind, search, submitted, tagId]);
+  }, [kind, numericTagId, search, submitted, waitingForTag]);
 
   function searchNow() {
     const query = input.trim().slice(0, 100);
@@ -94,7 +100,8 @@ export function Browse({ kind, tagId, open, openTag, leading, discovery }: {
       {search && !submitted.query && discovery ? discovery :
       <FlatList data={rows} keyExtractor={(item, index) => `${item.id}:${index}`} onRefresh={() => setSubmitted(value => ({ ...value, revision: value.revision + 1 }))}
         refreshing={loading && rows.length > 0} keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={!error ? <Feedback loading={loading} message={!loading && (!search || submitted.query) ? t('没有找到内容', 'No results') : undefined} /> : undefined}
+        ListHeaderComponent={kind === 'tag' && tagId && onLink ? <TagWiki key={tagId} id={tagId} onLink={onLink} onResolved={setResolved} /> : undefined}
+        ListEmptyComponent={!error && !waitingForTag ? <Feedback loading={loading} message={!loading && (!search || submitted.query) ? t('没有找到内容', 'No results') : undefined} /> : undefined}
         ListFooterComponent={error ? <Feedback message={t('暂时无法加载', 'Couldn’t load results')} retry={() => setSubmitted(value => ({ ...value, revision: value.revision + 1 }))} /> : undefined}
         renderItem={({ item }) => item.article ? <ContentCard item={item.article} open={() => open(item.id)} openTag={openTag} /> : (
           <Pressable accessibilityRole="button" onPress={() => item.tag ? openTag(item.id, item.title) : open(item.id)}

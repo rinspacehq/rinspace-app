@@ -27,8 +27,15 @@ test('only routes explicit inner profiles and topics into their native screens',
   assert.deepEqual(nativeTarget('https://rinspace.com/@lunifans?world=inner'), { screen: 'Profile', acct: 'lunifans' });
   assert.deepEqual(nativeTarget('https://rinspace.com/@alice%40example.org?world=inner'), { screen: 'Profile', acct: 'alice@example.org' });
   assert.deepEqual(nativeTarget('https://rinspace.com/tags/芥子环?world=inner'), { screen: 'InnerTopic', name: '芥子环' });
-  for (const path of ['/tags/芥子环', '/@lunifans?world=outer', '/@alice%2Fbob?world=inner',
+  for (const path of ['/@lunifans?world=outer', '/@alice%2Fbob?world=inner',
     '/tags/hi%2Fthere?world=inner', '/tags/%ZZ?world=inner']) {
     assert.equal(nativeTarget(`https://rinspace.com${path}`), undefined, path);
   }
+});
+
+test('opens published tag wiki links in the native tag detail', () => {
+  assert.deepEqual(nativeTarget('https://rinspace.com/tags/11156/info/代数群'), { screen: 'TagDetail', id: '11156' });
+  assert.deepEqual(nativeTarget('https://rinspace.com/tags/芥子环'), { screen: 'TagDetail', id: '芥子环' });
+  assert.equal(nativeTarget('https://rinspace.com/tags/11156/edit'), undefined);
+  assert.equal(nativeTarget('https://rinspace.com/tags/new'), undefined);
 });

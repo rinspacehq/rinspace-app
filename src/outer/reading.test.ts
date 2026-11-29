@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { articleOutline, parseReadingPosition, positionAt, readingDestination, readingVersion } from './reading.ts';
+import { articleOutline, parseReadingPosition, positionAt, readingDestination, readingVersion, storedMarkdownHtml } from './reading.ts';
+import { typesetMath } from './mathSvg.ts';
 
 test('annotates real article headings without rewriting formulas or duplicate IDs', () => {
   const svg = '<svg viewBox="0 0 40 40"><clipPath id="x"><path/></clipPath><text>f(x)</text></svg>';
@@ -26,12 +27,49 @@ test('restores a reading position by heading after a published revision', () => 
   assert.notEqual(readingVersion('<h2>A</h2>'), readingVersion('<h2>B</h2>'));
 });
 
-test('keeps both inline and display MathJax formula sources visible in native articles', () => {
+test('preserves both inline and display MathJax sources for the native renderer', () => {
   const html = '<p>before <span data-rin-math-engine="mathjax-chtml" data-rin-math-source="x &lt; y">' +
     '<mjx-container><mjx-c>x</mjx-c></mjx-container></span> after</p>' +
     '<div class="rin-math-display" data-rin-math-engine="mathjax-chtml" data-rin-math-source="&amp;sum">' +
     '<mjx-container>hidden</mjx-container></div><p>end</p>';
   const outline = articleOutline(html);
-  assert.equal(outline.hasTextFormulas, true);
-  assert.equal(outline.html, '<p>before <code>x &lt; y</code> after</p><pre>&amp;sum</pre><p>end</p>');
+  assert.match(outline.html, /<p>before <rin-math-inline data-rin-math-source="x &lt; y"[^>]*>x &lt; y<\/rin-math-inline> after<\/p>/);
+  assert.match(outline.html, /<rin-math-block data-rin-math-source="&amp;sum"[^>]*>&amp;sum<\/rin-math-block><p>end<\/p>/);
+  assert.doesNotMatch(outline.html, /mjx-container/);
+});
+
+test('reads HTML from a final published Markdown bundle and rejects a mismatched source', () => {
+  const hash = 'a'.repeat(64);
+  const fragment = '<h2>可测空间</h2><p>100% · $x$</p>';
+  const page = { fragment, fragmentFormat: 'html', sourcePath: 'main.md', dependencyHashes: [hash] };
+  const stored = {
+    schemaVersion: 'rin-markdown-article-render/v1', entrypoint: 'main.md', sourceSha256: hash,
+    result: {
+      schemaVersion: 'rin-render-result/v1', contentKind: 'markdown', engine: 'rin-markdown', projectHash: hash, resultHash: hash,
+      inline: {
+        schemaVersion: 'rin-document-bundle/v2', state: 'final', contentKind: 'markdown', documentEngine: 'rin-markdown',
+        projectHash: hash, bundleHash: hash, pages: [page],
+      },
+    },
+  };
+  const encode = () => Buffer.from(JSON.stringify(stored)).toString('base64url');
+  assert.equal(storedMarkdownHtml(encode()), fragment);
+  page.sourcePath = 'other.md';
+  assert.equal(storedMarkdownHtml(encode()), '');
+  assert.equal(storedMarkdownHtml('invalid input'), '');
+});
+
+test('typesets TeX and MathML as standalone vector formulas', async () => {
+  const source = '<math display="block"><mfrac><mi>x</mi><mn>2</mn></mfrac></math>';
+  const outline = articleOutline(source);
+  assert.match(outline.html, /^<rin-math-block .*data-rin-math-format="MathML"/);
+  for (const result of await Promise.all([
+    typesetMath('\\frac{\\mathbb{R}}{x^2}', false),
+    typesetMath('\\begin{aligned}a&=b+c\\\\d&=\\sum_{n=1}^{N}n\\end{aligned}', true),
+    typesetMath(source, true, 'MathML'),
+  ])) {
+    assert.ok(result && result.width > 0 && result.height > 0);
+    assert.match(result.svg, /^<svg\b.*<path\b/s);
+  }
+  assert.equal(await typesetMath('\\begin{broken}', true), undefined);
 });

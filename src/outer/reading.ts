@@ -1,4 +1,6 @@
+import { toByteArray } from 'base64-js';
 import { DomUtils, parseDocument } from 'htmlparser2';
+import { mathMarkup } from './mathMarkup.ts';
 
 type HtmlNode = ReturnType<typeof parseDocument>['children'][number];
 
@@ -7,26 +9,83 @@ export type ReadingPosition = { version: string; offset: number; heading?: strin
 
 const skippedTags = new Set(['svg', 'math', 'style', 'script', 'iframe', 'object', 'embed', 'form', 'template']);
 
-function escapeHTML(text: string) {
-  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+type MarkdownRender = {
+  schemaVersion?: string;
+  entrypoint?: string;
+  sourceSha256?: string;
+  result?: {
+    schemaVersion?: string;
+    contentKind?: string;
+    engine?: string;
+    projectHash?: string;
+    resultHash?: string;
+    inline?: {
+      schemaVersion?: string;
+      state?: string;
+      contentKind?: string;
+      documentEngine?: string;
+      projectHash?: string;
+      bundleHash?: string;
+      pages?: { sourcePath?: string; fragmentFormat?: string; fragment?: string; dependencyHashes?: string[] }[];
+    };
+  };
+};
+
+export function storedMarkdownHtml(encoded: string) {
+  if (encoded.length > 24 * 1024 * 1024 || encoded.length % 4 === 1 || !/^[A-Za-z0-9_-]+$/.test(encoded)) return '';
+  try {
+    const bytes = toByteArray(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '='));
+    let decoded: string;
+    if (typeof TextDecoder !== 'undefined') {
+      decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } else {
+      let escaped = '';
+      for (const byte of bytes) {
+        escaped += byte > 127 || byte === 37 ? `%${byte.toString(16)}` : String.fromCharCode(byte);
+      }
+      decoded = decodeURIComponent(escaped);
+    }
+    const stored: MarkdownRender = JSON.parse(decoded);
+    const result = stored?.result;
+    const bundle = result?.inline;
+    const page = bundle?.pages?.[0];
+    const hash = /^[a-f0-9]{64}$/;
+    if (stored?.schemaVersion !== 'rin-markdown-article-render/v1' || !hash.test(stored.sourceSha256 ?? '') ||
+        result?.schemaVersion !== 'rin-render-result/v1' || result.contentKind !== 'markdown' || result.engine !== 'rin-markdown' ||
+        !hash.test(result.projectHash ?? '') || !hash.test(result.resultHash ?? '') ||
+        bundle?.state !== 'final' || bundle.contentKind !== 'markdown' || bundle.documentEngine !== 'rin-markdown' ||
+        !['rin-document-bundle/v1', 'rin-document-bundle/v2'].includes(bundle.schemaVersion ?? '') ||
+        bundle.projectHash !== result.projectHash || bundle.bundleHash !== result.resultHash ||
+        !Array.isArray(bundle.pages) || bundle.pages.length !== 1 || page?.fragmentFormat !== 'html' ||
+        (stored.entrypoint === undefined ? !page.dependencyHashes?.includes(stored.sourceSha256 ?? '') :
+          typeof stored.entrypoint !== 'string' || page.sourcePath !== stored.entrypoint)) return '';
+    return typeof page.fragment === 'string' ? page.fragment : '';
+  } catch {
+    return '';
+  }
 }
 
-export function articleOutline(html: string): { html: string; headings: Heading[]; hasTextFormulas: boolean } {
-  const hasMathMarkup = html.includes('mathjax-chtml');
-  if (!hasMathMarkup && !/<h[1-6](?:[\s/>])/i.test(html)) return { html, headings: [], hasTextFormulas: false };
-  let hasTextFormulas = false;
+export function articleOutline(html: string): { html: string; headings: Heading[] } {
+  const hasMathMarkup = /mathjax-chtml|<math(?:[\s/>])/i.test(html);
+  if (!hasMathMarkup && !/<h[1-6](?:[\s/>])/i.test(html)) return { html, headings: [] };
   const headings: Heading[] = [];
   const edits: { start: number; end: number; markup: string }[] = [];
   const seen = new Map<string, number>();
 
   function visit(node: HtmlNode) {
-    if (node.type !== 'tag' || skippedTags.has(node.name)) return;
+    if (node.type !== 'tag') return;
+    if (node.name === 'math' && node.startIndex !== null && node.endIndex !== null) {
+      const source = html.slice(node.startIndex, node.endIndex + 1);
+      const label = node.attribs.alttext || DomUtils.textContent(node).trim();
+      edits.push({ start: node.startIndex, end: node.endIndex + 1,
+        markup: mathMarkup(source, node.attribs.display === 'block', 'MathML', label) });
+      return;
+    }
+    if (skippedTags.has(node.name)) return;
     const formula = node.attribs['data-rin-math-source'];
     if (formula && node.attribs['data-rin-math-engine'] === 'mathjax-chtml' && node.startIndex !== null && node.endIndex !== null) {
       const block = (node.attribs.class ?? '').split(/\s+/).includes('rin-math-display');
-      const tag = block ? 'pre' : 'code';
-      edits.push({ start: node.startIndex, end: node.endIndex + 1, markup: `<${tag}>${escapeHTML(formula)}</${tag}>` });
-      hasTextFormulas = true;
+      edits.push({ start: node.startIndex, end: node.endIndex + 1, markup: mathMarkup(formula, block) });
       return;
     }
     const title = /^h[1-6]$/.test(node.name) ? DomUtils.textContent(node).replace(/\s+/g, ' ').trim() : '';
@@ -50,7 +109,7 @@ export function articleOutline(html: string): { html: string; headings: Heading[
     cursor = end;
   }
   parts.push(html.slice(cursor));
-  return { html: parts.join(''), headings, hasTextFormulas };
+  return { html: parts.join(''), headings };
 }
 
 export function readingVersion(html: string, publicVersion?: string) {
