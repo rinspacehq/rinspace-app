@@ -1,6 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
 import { Alert, Image, Share, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Polygon } from 'react-native-svg';
 
 import { secureUrl, statusContent } from './api';
 import type { Status } from './api';
@@ -25,6 +26,8 @@ export function Post({ item, onOpen, onReply, onLink, onPhoto, detail, token, ac
   const palette = usePalette();
   const status = statusContent(item);
   const { reaction, busy, toggle } = useReactions(status, accountId, token);
+  const liked = reaction.favourited === true;
+  const favouriteColor = liked ? (palette.dark ? '#ffb900' : '#bb4d00') : palette.secondary;
   const [revealed, setRevealed] = useState(false);
   const [showMedia, setShowMedia] = useState(false);
   const profileUrl = `${siteOrigin}/@${encodeURIComponent(status.account.acct)}?world=inner`;
@@ -114,11 +117,15 @@ export function Post({ item, onOpen, onReply, onLink, onPhoto, detail, token, ac
               <Feather name="repeat" size={17} color={reaction.reblogged ? palette.accent : palette.secondary} />
               <Text style={{ color: palette.secondary }}>{reaction.reblogs_count || ''}</Text>
             </Pressable>}
-            <Pressable accessibilityRole="button" accessibilityLabel={t('喜欢', 'Favourite')}
-              accessibilityState={{ selected: reaction.favourited === true, disabled: busy }} disabled={busy}
-              style={styles.metric} onPress={() => react('favourite')}>
-              <Feather name="heart" size={17} color={reaction.favourited ? palette.accent : palette.secondary} />
-              <Text style={{ color: palette.secondary }}>{reaction.favourites_count || ''}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={liked ? t('取消喜欢', 'Unfavourite') : t('喜欢', 'Favourite')}
+              accessibilityState={{ selected: liked, disabled: busy }} disabled={busy}
+              testID={`rinspace-favourite-${status.id}`}
+              style={({ pressed }) => [styles.metric, { opacity: pressed ? 0.6 : 1 }]} onPress={() => react('favourite')}>
+              <Svg width={18} height={18} viewBox="0 0 24 24">
+                <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
+                  fill={liked ? favouriteColor : 'none'} stroke={favouriteColor} strokeWidth={2} strokeLinejoin="round" />
+              </Svg>
+              <Text style={{ color: favouriteColor }}>{reaction.favourites_count || ''}</Text>
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={t('收藏', 'Bookmark')}
               accessibilityState={{ selected: reaction.bookmarked === true, disabled: busy }} disabled={busy}

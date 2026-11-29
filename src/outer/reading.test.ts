@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { articleOutline, parseReadingPosition, positionAt, readingDestination, readingVersion, storedMarkdownHtml } from './reading.ts';
-import { typesetMath } from './mathSvg.ts';
+import { cachedMath, typesetMath } from './mathSvg.ts';
+import { readPublishedMath } from './publishedMath.ts';
+import { loadAuthorAvatar } from './authorProfiles.ts';
+import { DomUtils, parseDocument } from 'htmlparser2';
 
 test('annotates real article headings without rewriting formulas or duplicate IDs', () => {
   const svg = '<svg viewBox="0 0 40 40"><clipPath id="x"><path/></clipPath><text>f(x)</text></svg>';
@@ -80,4 +83,32 @@ test('keeps every symbol of an inline formula in one SVG at its natural width', 
   assert.equal([...result.svg.matchAll(/<svg\b/g)].length, 1);
   assert.equal([...result.svg.matchAll(/<path\b/g)].length, 3);
   assert.doesNotMatch(result.svg, /mjx-break/);
+  assert.equal(cachedMath('x\\in\\mathbb{R}', false, 'TeX'), result);
+});
+
+test('reads the published vector through the native HTML projection before loading MathJax', () => {
+  const svg = '<svg width="4ex" height="2ex" viewBox="0 -705 1700 850"><path d="M0 0h10v10Z" fill="currentColor"></path></svg>';
+  const attribute = svg.replaceAll('"', '&quot;');
+  const markup = `<p><span data-rin-math-engine="mathjax-chtml" data-rin-math-source="f(x)"><mjx-container data-rin-math-native-svg="${attribute}">serialized browser markup</mjx-container></span></p>`;
+  const projected = parseDocument(articleOutline(markup).html);
+  const formula = DomUtils.findOne(node => node.name === 'rin-math-inline', projected.children);
+  assert.deepEqual(readPublishedMath(formula?.attribs['data-rin-math-native-svg']), { svg, width: 4, height: 2 });
+  assert.equal(readPublishedMath(svg.replace('<path ', '<image href="https://example.invalid" ')), undefined);
+  assert.equal(readPublishedMath(svg.replace('<path ', '<path onload="run()" ')), undefined);
+  assert.equal(readPublishedMath(svg.replace('currentColor', 'url(https://example.invalid)')), undefined);
+});
+
+test('looks up one public avatar for cards sharing an author', async context => {
+  let requests = 0;
+  context.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    requests += 1;
+    const target = new URL(url);
+    assert.equal(target.href, 'https://rinspace.com/api/personal/user/info?username=test-author');
+    assert.equal(options.credentials, 'omit');
+    return Response.json({ avatar: '/avatars/test.png' });
+  });
+  assert.deepEqual(await Promise.all([loadAuthorAvatar('test-author'), loadAuthorAvatar('test-author')]),
+    ['https://rinspace.com/avatars/test.png', 'https://rinspace.com/avatars/test.png']);
+  assert.equal(await loadAuthorAvatar('test-author'), 'https://rinspace.com/avatars/test.png');
+  assert.equal(requests, 1);
 });

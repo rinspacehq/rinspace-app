@@ -241,6 +241,7 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
         capture('02-outer')
         if check_native_outer:
             card = find_control(set(), NATIVE_ARTICLE, retry_network=True)
+            find_control(set(), 'rinspace-author-avatar-loaded', timeout=30)
             capture('17-community-cards')
             tap(card)
             find_control(ARTICLE)

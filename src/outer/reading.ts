@@ -73,6 +73,11 @@ export function articleOutline(html: string): { html: string; headings: Heading[
   const seen = new Map<string, number>();
 
   function visit(node: HtmlNode) {
+    if (node.type === 'style' && node.attribs['data-rin-math-engine'] === 'mathjax-chtml' &&
+        node.startIndex !== null && node.endIndex !== null) {
+      edits.push({ start: node.startIndex, end: node.endIndex + 1, markup: '' });
+      return;
+    }
     if (node.type !== 'tag') return;
     if (node.name === 'math' && node.startIndex !== null && node.endIndex !== null) {
       const source = html.slice(node.startIndex, node.endIndex + 1);
@@ -85,7 +90,9 @@ export function articleOutline(html: string): { html: string; headings: Heading[
     const formula = node.attribs['data-rin-math-source'];
     if (formula && node.attribs['data-rin-math-engine'] === 'mathjax-chtml' && node.startIndex !== null && node.endIndex !== null) {
       const block = (node.attribs.class ?? '').split(/\s+/).includes('rin-math-display');
-      edits.push({ start: node.startIndex, end: node.endIndex + 1, markup: mathMarkup(formula, block) });
+      const container = node.children.find(child => child.type === 'tag' && child.name === 'mjx-container');
+      const vector = container?.type === 'tag' ? container.attribs['data-rin-math-native-svg'] : undefined;
+      edits.push({ start: node.startIndex, end: node.endIndex + 1, markup: mathMarkup(formula, block, 'TeX', formula, vector) });
       return;
     }
     const title = /^h[1-6]$/.test(node.name) ? DomUtils.textContent(node).replace(/\s+/g, ' ').trim() : '';

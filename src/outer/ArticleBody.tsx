@@ -117,7 +117,8 @@ export function ArticleBody({ html, onLink, onHeading, onAnchor }: {
       const source = tnode.attributes['data-rin-math-source'];
       if (!source) return null;
       return <MathEquation source={source} format={tnode.attributes['data-rin-math-format'] === 'MathML' ? 'MathML' : 'TeX'}
-        label={tnode.attributes['data-rin-math-label'] || source} display={tnode.tagName === 'rin-math-block'} contentWidth={contentWidth} />;
+        label={tnode.attributes['data-rin-math-label'] || source} display={tnode.tagName === 'rin-math-block'}
+        contentWidth={contentWidth} publishedSvg={tnode.attributes['data-rin-math-native-svg']} />;
     };
     const base: CustomTagRendererRecord = { svg: Diagram, 'rin-math-inline': Formula, 'rin-math-block': Formula };
     if (!onHeading) return base;

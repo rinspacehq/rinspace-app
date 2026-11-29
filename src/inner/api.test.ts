@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { callbackCode, request, searchInner, timeline } from './api.ts';
+import { nextReaction } from './reactions.ts';
 
 test('accepts only the exact app callback with the matching, unique OAuth state and code', () => {
   const valid = 'com.rinspace.app://oauth?code=fixture-code&state=fixture-state';
@@ -55,4 +56,13 @@ test('passes the signed-in session to search and keeps keyword and scope on Rins
     return Response.json(result);
   });
   assert.deepEqual(await searchInner('#芥子环 & 主题', undefined, 'fixture'), result);
+});
+
+test('updates the favourite state and count together and can undo it', () => {
+  const previous = { favourites_count: 16, reblogs_count: 2, favourited: false, bookmarked: true };
+  const liked = nextReaction(previous, 'favourite');
+  assert.equal(liked.enabled, false);
+  assert.deepEqual(liked.value, { ...previous, favourites_count: 17, favourited: true });
+  assert.deepEqual(nextReaction(liked.value, 'favourite'), { enabled: true, value: previous });
+  assert.equal(nextReaction({ ...liked.value, favourites_count: 0 }, 'favourite').value.favourites_count, 0);
 });

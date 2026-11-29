@@ -1,7 +1,6 @@
 import { loadSvgFont } from './mathSvgFonts.ts';
 import type { MathFormat } from './mathMarkup.ts';
-
-type Equation = { svg: string; width: number; height: number };
+import type { Equation } from './publishedMath.ts';
 
 async function createEngine() {
   const [{ mathjax }, { TeX }, { MathML }, { SVG }, { liteAdaptor }, { RegisterHTMLHandler }, { MathJaxNewcmFont }] = await Promise.all([
@@ -35,16 +34,24 @@ async function createEngine() {
 
 let engine: ReturnType<typeof createEngine> | undefined;
 let pending: Promise<void> = Promise.resolve();
-const cache = new Map<string, Promise<Equation | undefined>>();
+let lastYield = 0;
+const cache = new Map<string, { promise: Promise<Equation | undefined>; result?: Equation }>();
+
+export function cachedMath(source: string, display: boolean, format: MathFormat) {
+  return cache.get(JSON.stringify([source, display, format]))?.result;
+}
 
 export function typesetMath(source: string, display: boolean, format: MathFormat = 'TeX') {
   if (!source.trim() || source.length > 6000) return Promise.resolve(undefined);
   const key = JSON.stringify([source, display, format]);
   const cached = cache.get(key);
-  if (cached) return cached;
+  if (cached) return cached.promise;
   const conversion = pending.then(async () => {
-    // Yield between formulas so a long article can still scroll or navigate.
-    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    // Give React Native time to lay out the body without waiting a frame per equation.
+    if (Date.now() - lastYield > 8) {
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      lastYield = Date.now();
+    }
     const { adaptor, document } = await (engine ??= createEngine());
     const result = await document.convertPromise(source, { display, format });
     const elements = adaptor.tags(result, 'svg');
@@ -61,7 +68,9 @@ export function typesetMath(source: string, display: boolean, format: MathFormat
     }
   }).catch(() => undefined);
   pending = conversion.then(() => undefined);
-  if (cache.size >= 192) cache.delete(cache.keys().next().value!);
-  cache.set(key, conversion);
+  if (cache.size >= 384) cache.delete(cache.keys().next().value!);
+  const entry: { promise: Promise<Equation | undefined>; result?: Equation } = { promise: conversion };
+  cache.set(key, entry);
+  void conversion.then(result => { entry.result = result; });
   return conversion;
 }
