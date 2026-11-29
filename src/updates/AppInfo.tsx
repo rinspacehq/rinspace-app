@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Image, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Action, t, usePalette } from '../inner/ui';
-import { releasePage } from './releases';
+import { androidDownloadPage, releasePage } from './releases';
 import type { useUpdates } from './useUpdates';
 
 export function AppInfo({ updates }: { updates: ReturnType<typeof useUpdates> }) {
@@ -37,6 +37,8 @@ export function AppInfo({ updates }: { updates: ReturnType<typeof useUpdates> })
       {checked && <Text style={{ color: palette.secondary }}>{t('上次检查', 'Last checked')} {new Date(checked).toLocaleString()}</Text>}
     </View>}
     {failedLink && <Text accessibilityLiveRegion="polite" style={{ color: palette.secondary }}>{t('暂时无法打开下载，请重试', 'Couldn’t open the download. Try again.')}</Text>}
+    <Text accessibilityRole="link" onPress={() => open(androidDownloadPage)}
+      style={{ padding: 12, color: palette.accent }}>{t('芥子环官方下载页', 'Rinspace download page')}</Text>
     <Text accessibilityRole="link" onPress={() => open(available?.details ?? releasePage)}
       style={{ padding: 12, color: palette.accent }}>{t('GitHub 版本记录', 'GitHub releases')}</Text>
   </ScrollView>;

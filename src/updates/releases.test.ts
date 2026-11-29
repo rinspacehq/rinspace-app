@@ -37,3 +37,21 @@ test('offers only the bound APK from the official signer and a higher Android bu
   spoofed.assets[0].browser_download_url = 'https://example.net/latest.apk';
   assert.equal(findCandidate([spoofed], '0.2.0', false), undefined);
 });
+
+test('selects a domestic signed APK while respecting the installed version and update channel', async () => {
+  const { androidMirror, mirrorUpdate } = await import('./releases.ts');
+  const record = {
+    packageName: 'com.rinspace.app', tag: 'v0.2.2-preview.1', prerelease: true,
+    source: 'f'.repeat(40), version: '0.2.2', versionCode: 5, size: 86_271_341,
+    asset: 'rinspace-app-0.2.2.apk', sha256, signingCertificateSha256: androidSigner,
+    download: 'https://wrong-origin.example/update.apk',
+  };
+  const index = { schemaVersion: 1, releases: [record] };
+  assert.equal(mirrorUpdate(index, '0.2.1', 4, true)?.download,
+    `${androidMirror}/releases/v0.2.2-preview.1/rinspace-app-0.2.2.apk`);
+  assert.equal(mirrorUpdate(index, '0.2.1', 4, false), undefined);
+  assert.equal(mirrorUpdate(index, '0.2.2', 5, true), undefined);
+  assert.equal(mirrorUpdate(index, '0.2.1', 5, true), undefined);
+  assert.throws(() => mirrorUpdate({ ...index, releases: [{ ...record, signingCertificateSha256: sha256 }] }, '0.2.1', 4, true));
+  assert.throws(() => mirrorUpdate({ ...index, releases: [{ ...record, tag: '../v0.2.2' }] }, '0.2.1', 4, true));
+});

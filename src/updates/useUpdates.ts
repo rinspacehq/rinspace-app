@@ -4,25 +4,57 @@ import Constants from 'expo-constants';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { androidUpdate, findCandidate, releaseRepository } from './releases';
+import { androidMirror, androidUpdate, findCandidate, mirrorUpdate, releaseRepository } from './releases';
 import type { AndroidUpdate } from './releases';
 
 const day = 24 * 60 * 60 * 1000;
 const version = Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? '';
 const versionCode = Number(Application.nativeBuildVersion);
 const previews = Constants.expoConfig?.extra?.androidReleaseChannel === 'preview';
-const checkKey = `@rinspace/android-update/v1/${version}/${versionCode}/${previews ? 'preview' : 'stable'}`;
-type ReleaseSnapshot = { checked: number; releases: unknown[]; metadata?: unknown };
+const checkKey = `@rinspace/android-update/v2/${version}/${versionCode}/${previews ? 'preview' : 'stable'}`;
+type ReleaseSnapshot = { checked: number } & (
+  { source: 'mirror'; index: unknown } | { source: 'github'; releases: unknown[]; metadata?: unknown }
+);
 
 function savedUpdate(snapshot: ReleaseSnapshot) {
+  if (snapshot.source === 'mirror') return mirrorUpdate(snapshot.index, version, versionCode, previews);
   const candidate = findCandidate(snapshot.releases, version, previews);
   return candidate ? androidUpdate(candidate, snapshot.metadata, versionCode) : undefined;
 }
 
-async function json(url: string, signal: AbortSignal): Promise<unknown> {
-  const response = await fetch(url, { signal, headers: { Accept: 'application/json' }, credentials: 'omit' });
-  if (!response.ok) throw new Error(`Release request failed (${response.status})`);
-  return response.json();
+async function json(url: string, signal: AbortSignal, timeout: number): Promise<unknown> {
+  const request = new AbortController();
+  const abort = () => request.abort();
+  const timer = setTimeout(abort, timeout);
+  signal.addEventListener('abort', abort);
+  if (signal.aborted) abort();
+  try {
+    const response = await fetch(url, { signal: request.signal, headers: { Accept: 'application/json' }, credentials: 'omit' });
+    if (!response.ok) throw new Error(`Release request failed (${response.status})`);
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', abort);
+  }
+}
+
+async function fetchSnapshot(signal: AbortSignal): Promise<ReleaseSnapshot> {
+  try {
+    const index = await json(`${androidMirror}/index.json`, signal, 5000);
+    mirrorUpdate(index, version, versionCode, previews);
+    return { source: 'mirror', checked: Date.now(), index };
+  } catch (error) {
+    if (signal.aborted) throw error;
+  }
+
+  const releases = await json(`https://api.github.com/repos/${releaseRepository}/releases?per_page=20`, signal, 12_000);
+  const candidate = findCandidate(releases, version, previews);
+  const snapshot: ReleaseSnapshot = { source: 'github', checked: Date.now(), releases: [] };
+  if (candidate) {
+    snapshot.releases = (releases as { tag_name?: string }[]).filter(item => item?.tag_name === candidate.tag);
+    snapshot.metadata = await json(candidate.provenance.browser_download_url, signal, 12_000);
+  }
+  return snapshot;
 }
 
 export function useUpdates() {
@@ -50,7 +82,6 @@ export function useUpdates() {
       setState(update ? 'available' : 'current');
       setChecked(snapshot.checked);
     };
-    let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
       if (!operation.manual) {
         try {
@@ -68,21 +99,13 @@ export function useUpdates() {
       }
       if (controller.signal.aborted) return;
       if (operation.manual) setState('checking');
-      timeout = setTimeout(() => controller.abort(), 12_000);
-      const releases = await json(`https://api.github.com/repos/${releaseRepository}/releases?per_page=20`, controller.signal);
-      const candidate = findCandidate(releases, version, previews);
-      const snapshot: ReleaseSnapshot = { checked: Date.now(), releases: [] };
-      if (candidate) {
-        snapshot.releases = (releases as { tag_name?: string }[]).filter(item => item?.tag_name === candidate.tag);
-        snapshot.metadata = await json(candidate.provenance.browser_download_url, controller.signal);
-      }
+      const snapshot = await fetchSnapshot(controller.signal);
       if (controller.signal.aborted) return;
       display(snapshot);
       void AsyncStorage.setItem(checkKey, JSON.stringify(snapshot)).catch(() => undefined);
     } catch {
       if (operation.manual) setState('error');
     } finally {
-      if (timeout !== undefined) clearTimeout(timeout);
       if (active.current === operation) active.current = null;
     }
   }, [enabled]);
