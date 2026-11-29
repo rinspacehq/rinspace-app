@@ -1,18 +1,18 @@
-import Feather from '@expo/vector-icons/Feather';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import type { ReactNode } from 'react';
+import { FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FeedPicker, PageHeader } from '../shell/layout';
 
-import { Action, Feedback, IconButton, t, usePalette } from '../inner/ui';
+import { Action, Feedback, t, usePalette } from '../inner/ui';
 import { readPublicCache, writePublicCache } from '../publicCache';
 import { fromSite, outerFeed, pageSize } from './api';
 import type { OuterMode, PublicEntry } from './api';
 
-const modes: { value: OuterMode; name: string }[] = [
-  { value: 'hot', name: t('热门', 'Popular') },
-  { value: 'latest', name: t('最新', 'Latest') },
-  { value: 'following', name: t('关注', 'Following') },
-  { value: 'my', name: t('我的', 'Mine') },
+const modes: { key: OuterMode; text: string }[] = [
+  { key: 'hot', text: t('热门', 'Popular') },
+  { key: 'latest', text: t('最新', 'Latest') },
+  { key: 'following', text: t('关注', 'Following') },
+  { key: 'my', text: t('我的', 'Mine') },
 ];
 
 export function ContentCard({ item, open }: { item: PublicEntry; open: () => void }) {
@@ -86,7 +86,7 @@ function Stream({ mode, active, token, open }: { mode: OuterMode; active: boolea
   return (
     <View style={[StyleSheet.absoluteFill, !active && styles.hidden]} pointerEvents={active ? 'auto' : 'none'}
       importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
-      <FlatList data={items} keyExtractor={item => item.id} renderItem={({ item }) => <ContentCard item={item} open={() => open(item)} />}
+      <FlatList data={items} contentContainerStyle={{ paddingBottom: 76 }} keyExtractor={item => item.id} renderItem={({ item }) => <ContentCard item={item} open={() => open(item)} />}
         onRefresh={() => void load(true)} refreshing={busy && items.length > 0 && page.current > 0}
         onEndReached={() => { if (active && !failure) void load(false); }} onEndReachedThreshold={0.45}
         ListEmptyComponent={!failure ? <Feedback loading={busy} message={busy ? undefined : t('还没有内容', 'Nothing here yet')} /> : undefined}
@@ -96,13 +96,10 @@ function Stream({ mode, active, token, open }: { mode: OuterMode; active: boolea
   );
 }
 
-export function OuterHome({ inner, open, article, account, signIn, navigate, token, visible, loginBusy, loginError }: {
-  inner: () => void;
+export function OuterHome({ open, leading, signIn, token, visible, loginBusy, loginError }: {
   open: (item: PublicEntry) => void;
-  article: () => void;
-  account: () => void;
+  leading: ReactNode;
   signIn: () => void;
-  navigate: (path: string) => void;
   token?: string;
   visible: boolean;
   loginBusy: boolean;
@@ -111,76 +108,31 @@ export function OuterHome({ inner, open, article, account, signIn, navigate, tok
   const palette = usePalette();
   const [mode, setMode] = useState<OuterMode>('hot');
   const restricted = mode === 'following' || mode === 'my';
-  const entries = [
-    { name: t('社区流', 'Community'), path: '' },
-    { name: t('标签', 'Tags'), path: '/tags' },
-    { name: t('书库', 'Library'), path: '/books' },
-    { name: t('知识图谱', 'Knowledge graph'), path: '/graph' },
-  ];
 
   return (
-    <SafeAreaView style={[styles.page, { backgroundColor: palette.background }]}>
-      <View style={[styles.header, { borderBottomColor: palette.line }]}>
-        <View style={styles.brand}>
-          <Image source={require('../../assets/icon.png')} style={styles.logo} />
-          <Text accessibilityRole="header" numberOfLines={1} style={[styles.brandText, { color: palette.text }]}>{t('芥子环', 'Rinspace')}</Text>
-        </View>
-        <IconButton name="search" filled label={t('搜索', 'Search')} onPress={() => navigate('/search')} />
-        <IconButton name="user" label={t('个人账户', 'Your account')} onPress={account} />
-      </View>
-      <View style={{ borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.line }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.entries}>
-          {entries.map(entry => (
-            <Pressable key={entry.name} accessibilityRole="tab" accessibilityState={{ selected: !entry.path }} style={styles.tab}
-              onPress={entry.path ? () => navigate(entry.path) : undefined}>
-              <Text style={{ color: entry.path ? palette.secondary : palette.accent, fontWeight: entry.path ? '400' : '600' }}>{entry.name}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      </View>
-      <View accessibilityRole="tablist" style={[styles.modes, { borderBottomColor: palette.line }]}>
-        {modes.map(item => (
-          <Pressable key={item.value} accessibilityRole="tab" accessibilityState={{ selected: item.value === mode }}
-            style={[styles.tab, styles.mode, { borderBottomColor: item.value === mode ? palette.accent : 'transparent' }]}
-            onPress={() => setMode(item.value)}>
-            <Text numberOfLines={1} style={{ color: item.value === mode ? palette.accent : palette.secondary }}>{item.name}</Text>
-          </Pressable>
-        ))}
-      </View>
+    <View style={[styles.page, { backgroundColor: palette.background }]}>
+      <PageHeader leading={leading} title={t('表世界', 'Outer world')}>
+        <FeedPicker options={modes} value={mode} select={setMode} />
+      </PageHeader>
       {loginError && <Text accessibilityLiveRegion="polite" style={[styles.loginError, { color: palette.secondary, borderColor: palette.line }]}>
-        {loginError === 'unavailable' ? t('手机账户授权尚未开放，可通过右侧栏打开网页账户', 'Mobile sign-in is unavailable. Open your web account from the drawer.') : t('账户暂时无法连接', 'Couldn’t connect to your account')}
+        {loginError === 'unavailable' ? t('手机账户授权尚未开放，可通过侧栏打开网页账户', 'Mobile sign-in is unavailable. Open your web account from the drawer.') : t('账户暂时无法连接', 'Couldn’t connect to your account')}
       </Text>}
       <View style={styles.page}>
-        {modes.map(item => (token || item.value === 'hot' || item.value === 'latest') &&
-          <Stream key={item.value} mode={item.value} active={visible && mode === item.value}
-            token={item.value === 'hot' || item.value === 'latest' ? undefined : token} open={open} />)}
+        {modes.map(item => (token || item.key === 'hot' || item.key === 'latest') &&
+          <Stream key={item.key} mode={item.key} active={visible && mode === item.key}
+            token={item.key === 'hot' || item.key === 'latest' ? undefined : token} open={open} />)}
         {restricted && !token && <View>
           <Feedback message={t('登录后查看这部分内容', 'Sign in to view this feed')} />
           <Action label={t('登录', 'Sign in')} disabled={loginBusy} onPress={signIn} />
         </View>}
       </View>
-      <View style={[styles.toolbar, { borderTopColor: palette.line }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('翻到里世界', 'Flip to the inner world')} onPress={inner} style={styles.world}>
-          <Feather name="layers" size={18} color={palette.text} />
-          <Text style={{ color: palette.text, fontWeight: '600' }}>{t('里世界', 'Inner world')}</Text>
-        </Pressable>
-        <Action label={t('写文章', 'Write article')} onPress={article} />
-      </View>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
   hidden: { opacity: 0 },
-  header: { flexDirection: 'row', alignItems: 'center', minHeight: 54, gap: 7, paddingHorizontal: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  brand: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7 },
-  logo: { width: 31, height: 31, borderRadius: 16 },
-  brandText: { flexShrink: 1, fontSize: 21, fontWeight: '700' },
-  entries: { flexGrow: 1, justifyContent: 'space-around' },
-  tab: { paddingHorizontal: 9, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  modes: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
-  mode: { flex: 1, borderBottomWidth: 2 },
   card: { flexDirection: 'row-reverse', gap: 12, paddingHorizontal: 15, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, alignItems: 'flex-start' },
   cardBody: { flex: 1, gap: 5 },
   cardTitle: { fontSize: 19, lineHeight: 25, fontWeight: '700' },
@@ -188,6 +140,4 @@ const styles = StyleSheet.create({
   hint: { fontSize: 12 },
   cover: { width: 71, height: 88, borderRadius: 6, marginTop: 3 },
   loginError: { paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
-  toolbar: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 7, paddingHorizontal: 13, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  world: { minHeight: 44, paddingHorizontal: 6, flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

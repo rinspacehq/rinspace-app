@@ -100,8 +100,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release download v0.1.1-preview.1 --repo "$GITHUB_REPOSITORY" --pattern 'rinspace-app-0.1.1.apk' --dir previous
-          printf '%s  %s\n' 05b5f80d0224d12652801c0d1c5a56c31df68cec3eda103f0d87314fc98182f6 previous/rinspace-app-0.1.1.apk | sha256sum --check
+          gh release download v0.2.0-preview.1 --repo "$GITHUB_REPOSITORY" --pattern 'rinspace-app-0.2.0.apk' --dir previous
+          printf '%s  %s\n' 70f30909cdbd1083178bffdebe4bd6d790a39a7b6fad82613a31fa46e7e8edbe previous/rinspace-app-0.2.0.apk | sha256sum --check
       - name: Allow emulator acceleration when the runner provides KVM
         run: |
           if [[ -c /dev/kvm ]]; then

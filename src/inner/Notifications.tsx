@@ -15,13 +15,13 @@ interface Notification {
   created_at: string;
 }
 
-export function Notifications({ token, open }: { token: string; open: (id: string) => void }) {
+export function Notifications({ token, open, active = true }: { token: string; open: (id: string) => void; active?: boolean }) {
   const palette = usePalette();
   const [items, setItems] = useState<Notification[]>([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const focused = useIsFocused();
+  const focused = useIsFocused() && active;
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushRegistered, setPushRegistered] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);

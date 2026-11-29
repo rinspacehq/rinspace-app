@@ -2,11 +2,11 @@
   "expo": {
     "name": "芥子环",
     "slug": "rinspace-app",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.rinspace.app",
-      "versionCode": 3,
+      "versionCode": 4,
       "intentFilters": [
         {
           "action": "VIEW",

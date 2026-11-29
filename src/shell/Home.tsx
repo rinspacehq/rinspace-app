@@ -1,0 +1,115 @@
+import { useIsFocused } from '@react-navigation/native';
+import { useCallback, useEffect, useState } from 'react';
+import { Keyboard, View } from 'react-native';
+
+import { AccountDrawer } from '../AccountDrawer';
+import type { DrawerAction } from '../AccountDrawer';
+import { secureUrl } from '../inner/api';
+import type { Status } from '../inner/api';
+import type { InnerSession } from '../inner/auth';
+import { Notifications } from '../inner/Notifications';
+import { InnerScreen, openComposer, signIn } from '../inner/Screen';
+import type { StackNav } from '../inner/Screen';
+import { InnerSearch } from '../inner/Search';
+import { Action, Feedback, isChinese, t, usePalette } from '../inner/ui';
+import { siteOrigin } from '../navigation';
+import type { useOuterSession } from '../outer/auth';
+import { Browse, BrowseEntrypoints } from '../outer/Browse';
+import { OuterHome } from '../outer/Home';
+import { OuterNotifications } from '../outer/Notifications';
+import { AccountTrigger, PageHeader, Pane, RootFrame } from './layout';
+import type { RootTab, World } from './navigation';
+
+export function NativeHome({ world, tab, select, flip, navigation, auth, outer, link, signInOuter, update, posted }: {
+  world: World;
+  tab: RootTab;
+  select: (tab: RootTab) => void;
+  flip: () => void;
+  navigation: StackNav;
+  auth: InnerSession;
+  outer: ReturnType<typeof useOuterSession>;
+  link: (url: string) => void;
+  signInOuter: () => void;
+  update?: string;
+  posted?: Status;
+}) {
+  const palette = usePalette();
+  const focused = useIsFocused();
+  const [drawer, setDrawer] = useState(false);
+  const inner = world === 'inner';
+  const account = auth.session?.account;
+  const avatar = inner ? secureUrl(account?.avatar_static) : undefined;
+  const openDrawer = useCallback(() => { Keyboard.dismiss(); setDrawer(true); }, []);
+  const leading = <AccountTrigger avatar={avatar} open={openDrawer} />;
+
+  useEffect(() => { if (!focused) setDrawer(false); }, [focused]);
+
+  function finish(action: DrawerAction) {
+    setDrawer(false);
+    switch (action.type) {
+      case 'sign-in':
+        if (inner) signIn(auth);
+        else signInOuter();
+        break;
+      case 'sign-out':
+        if (inner) void auth.signOut();
+        else void outer.signOut();
+        break;
+      case 'app-info':
+        navigation.push('AppInfo');
+        break;
+      case 'recent':
+        navigation.push('RecentArticles');
+        break;
+      case 'navigate':
+        if (action.path === '/bookmarks?world=inner') navigation.push('Bookmarks');
+        else if (action.path === '/explore?world=inner') navigation.push('Web', { url: action.path });
+        else link(new URL(action.path, siteOrigin).href);
+        break;
+    }
+  }
+
+  const disclosure = { language: isChinese ? 'zh' as const : 'en' as const, dark: palette.dark };
+  const identity = inner && account
+    ? { ...disclosure, name: account.display_name || account.acct, handle: account.username, avatar,
+      profilePath: `/@${encodeURIComponent(account.username)}?world=inner` }
+    : !inner && outer.user ? { ...disclosure, name: outer.user.displayName || t('个人账户', 'Your account'), profilePath: '/me' }
+    : disclosure;
+  const showing = (worldTab: RootTab, inInner = inner) => tab === worldTab && inInner === inner;
+  const openArticle = (id: string) => navigation.push('Article', { id });
+
+  return <>
+    <RootFrame world={world} tab={tab} drawerOpen={drawer} openDrawer={openDrawer} select={select} flip={flip}
+      compose={() => inner ? openComposer(navigation, auth) : navigation.push('ArticleEditor')}
+      composeBusy={inner && Boolean(auth.busy)}>
+      <Pane active={showing('home', true)}>
+        <InnerScreen navigation={navigation} auth={auth} posted={posted} leading={leading} onLink={link}
+          visible={focused && showing('home', true)} />
+      </Pane>
+      <Pane active={showing('home', false)}>
+        <OuterHome token={outer.token} leading={leading} signIn={signInOuter} loginBusy={outer.busy} loginError={outer.error}
+          open={item => openArticle(item.id)} visible={focused && showing('home', false)} />
+      </Pane>
+      <Pane active={showing('search', true)}>
+        <InnerSearch auth={auth} navigation={navigation} leading={leading} active={focused && showing('search', true)} />
+      </Pane>
+      <Pane active={showing('search', false)}>
+        <Browse kind="search" leading={leading} open={openArticle} openTag={(id, title) => navigation.push('Browse', { kind: 'tag', tagId: id, title })}
+          discovery={<BrowseEntrypoints open={kind => kind === 'graph' ? navigation.push('Graph') : navigation.push('Browse', { kind })} />} />
+      </Pane>
+      <Pane active={showing('notifications')}>
+        <PageHeader leading={leading} title={t('通知', 'Notifications')} />
+        {inner ? auth.session ? <Notifications key={auth.session.account.id} token={auth.session.token}
+          active={showing('notifications')} open={id => navigation.push('Thread', { id })} /> :
+          <View style={{ gap: 6, alignItems: 'center' }}>
+            <Feedback message={t('登录后查看里世界通知', 'Sign in to see inner-world notifications')} />
+            <Action label={t('登录', 'Sign in')} onPress={() => signIn(auth)} disabled={Boolean(auth.busy)} />
+          </View> :
+          <OuterNotifications key={outer.user?.id ?? 'guest'} token={outer.token} active={showing('notifications')} open={link}
+            signIn={signInOuter} onWeb={() => navigation.push('Web', { url: '/notifications' })} />}
+      </Pane>
+    </RootFrame>
+    {drawer && <AccountDrawer side="left" account={identity} onAction={finish}
+      app={{ update, recent: !inner, innerWeb: inner }} />}
+  </>;
+}

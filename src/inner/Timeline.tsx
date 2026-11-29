@@ -8,9 +8,10 @@ import type { StatusFeed, Status } from './api';
 import { Post } from './Post';
 import { Feedback, t, usePalette } from './ui';
 
-export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto, posted, accountId, requireAccount, reauthenticate, header }: {
+export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto, posted, accountId, requireAccount, reauthenticate, header, bottomSpace }: {
   active: boolean;
   header?: ReactElement;
+  bottomSpace?: number;
   feed: StatusFeed;
   token?: string;
   onOpen: (id: string) => void;
@@ -95,6 +96,7 @@ export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto
     <View style={[StyleSheet.absoluteFill, !active && styles.hidden]} pointerEvents={active ? 'auto' : 'none'} importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
       <FlatList
         data={items}
+        contentContainerStyle={bottomSpace ? { paddingBottom: bottomSpace } : undefined}
         ListHeaderComponent={header}
         keyExtractor={item => item.id}
         renderItem={({ item }) => <Post item={item} onOpen={onOpen} onReply={onReply} onLink={onLink} onPhoto={onPhoto} accountId={accountId} token={token} requireAccount={requireAccount} />}
