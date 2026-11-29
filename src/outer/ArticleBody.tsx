@@ -3,7 +3,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { Feedback, t, usePalette } from '../inner/ui';
-import { bodyBridge, bodyOrigin, bodyDocument, readBodyMessage } from './bodyDocument';
+import { bodyBridge, bodyOrigin, bodyDocument, isBodySource, readBodyMessage } from './bodyDocument';
 import { fromSite } from './api';
 
 export { articleHTML, markdownPreview } from './articleMarkup';
@@ -46,12 +46,12 @@ export function ArticleBody({ html, onLink, onPositions, onAnchor, onLocalJump }
         allowFileAccess={false} domStorageEnabled={false} mixedContentMode="never"
         setSupportMultipleWindows={false} thirdPartyCookiesEnabled={false} sharedCookiesEnabled={false}
         javaScriptCanOpenWindowsAutomatically={false}
-        onShouldStartLoadWithRequest={({ url }) => url === bodyOrigin || url === 'about:blank'}
+        onShouldStartLoadWithRequest={({ url }) => isBodySource(url)}
         onError={() => setFailed(true)} onRenderProcessGone={() => setFailed(true)}
         onContentProcessDidTerminate={() => setFailed(true)}
         injectedJavaScript={bodyBridge} injectedJavaScriptForMainFrameOnly
         onMessage={({ nativeEvent }) => {
-          if (nativeEvent.url !== bodyOrigin && nativeEvent.url !== 'about:blank') return;
+          if (!isBodySource(nativeEvent.url)) return;
           const message = readBodyMessage(nativeEvent.data);
           if (message?.kind === 'layout') {
             setHeight(Math.max(1, Math.ceil(message.height) + 1));

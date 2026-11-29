@@ -5,6 +5,12 @@ import { siteOrigin } from '../navigation.ts';
 import { fromSite } from './api.ts';
 
 export const bodyOrigin = 'https://reader.rinspace.invalid/';
+
+export function isBodySource(url: string) {
+  // Android's message listener reports the origin, while iOS can report the document URL.
+  return url === bodyOrigin || url === bodyOrigin.slice(0, -1) || url === 'about:blank';
+}
+
 const forbidden = new Set(['script', 'iframe', 'frame', 'frameset', 'object', 'embed', 'meta', 'base', 'link',
   'form', 'input', 'button', 'textarea', 'select', 'template', 'foreignobject']);
 const urlAttributes = new Set(['src', 'href', 'poster', 'cite', 'xlink:href']);

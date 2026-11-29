@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 
 
 APP_ID = 'com.rinspace.app'
-INNER_PAGE = {'时间线', 'Timeline'}
+INNER_PAGE = 'rinspace-inner-feed-picker'
 OUTER_SECTION = 'rinspace-outer-section-picker'
 HOME_TAB = 'rinspace-tab-home'
 TAG_SECTION = {'标签', 'Tags'}
@@ -132,6 +132,11 @@ def open_publication(path):
 
 def check_bottom_navigation():
     width, height = screen_size()
+    feed = find_control(set(), INNER_PAGE)
+    account = find_control(ACCOUNT_DRAWER)
+    if not feed[0] < width / 2 < account[0]:
+        raise RuntimeError('The inner feed selector and account entry are on the wrong sides.')
+    capture('24-inner-header')
     y = str(height * 43 // 100)
     adb('shell', 'input', 'swipe', str(width * 14 // 100), y, str(width * 68 // 100), y, '320')
     drawer_signin = find_control(SIGN_IN, timeout=30)
@@ -139,7 +144,7 @@ def check_bottom_navigation():
         raise RuntimeError('The rightward gesture did not open a left-side drawer.')
     capture('10-native-guest-drawer')
     adb('shell', 'input', 'swipe', str(width * 56 // 100), y, str(width * 11 // 100), y, '320')
-    find_control(INNER_PAGE, timeout=18)
+    find_control(set(), INNER_PAGE, timeout=18)
     tap(find_control(set(), 'rinspace-tab-search'))
     find_control(SEARCH_FIELD)
     find_control(TOPICS)
@@ -149,7 +154,7 @@ def check_bottom_navigation():
     find_control(SIGN_IN)
     capture('14-mobile-notifications')
     tap(find_control(set(), HOME_TAB))
-    find_control(INNER_PAGE)
+    find_control(set(), INNER_PAGE)
     find_control(set(), 'rinspace-root-compose')
     print('The guest drawer opened to the right and closed to the left. Home returned from Notifications without switching worlds.', flush=True)
 
@@ -192,7 +197,7 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
         print('The signed Android APK upgraded the existing preview installation.', flush=True)
     adb('shell', 'am', 'start', '-W', '-n', f'{APP_ID}/.MainActivity')
     try:
-        find_control(INNER_PAGE)
+        find_control(set(), INNER_PAGE)
         position = find_control(set(), HOME_TAB)
         if check_native_inner:
             check_bottom_navigation()
@@ -201,7 +206,7 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             find_control(CHECK_UPDATES)
             capture('11-native-app-updates')
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-            find_control(INNER_PAGE)
+            find_control(set(), INNER_PAGE)
             post = find_control(set(), NATIVE_POST, retry_network=True)
             capture('01-inner')
             tap(post)
@@ -307,7 +312,7 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             find_control(set(), NATIVE_ARTICLE)
             print('Published article, chapter, and wiki bodies displayed with native reading navigation.', flush=True)
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-        find_control(INNER_PAGE)
+        find_control(set(), INNER_PAGE)
         capture('03-inner-after-back')
         if check_native_inner:
             check_tablet_rail()
