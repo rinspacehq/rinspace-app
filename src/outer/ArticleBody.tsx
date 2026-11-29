@@ -1,7 +1,7 @@
 import serialize from 'dom-serializer';
 import MarkdownIt from 'markdown-it';
 import type { ComponentRef } from 'react';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import RenderHTML, { HTMLElementModel, HTMLContentModel } from '@native-html/render';
 import type { CustomRendererProps, CustomTagRendererRecord, TBlock } from '@native-html/render';
@@ -70,7 +70,8 @@ export function ArticleBody({ html, onLink, onHeading, onAnchor }: {
   onHeading?: RegisterHeading;
   onAnchor?: (href: string) => boolean;
 }) {
-  const width = Math.min(720, useWindowDimensions().width - 32);
+  const windowWidth = useWindowDimensions().width;
+  const [width, setWidth] = useState(0);
   const palette = usePalette();
   const source = useMemo(() => ({ html, baseUrl: 'https://rinspace.com' }), [html]);
   const renderers = useMemo<CustomTagRendererRecord>(() => {
@@ -86,8 +87,8 @@ export function ArticleBody({ html, onLink, onHeading, onAnchor }: {
     blockquote: { borderLeftWidth: 3, borderColor: palette.line, marginLeft: 0, paddingLeft: 12 },
   }), [palette.accent, palette.background, palette.line, palette.text]);
   return (
-    <View>
-      <RenderHTML contentWidth={width} source={source} customHTMLElementModels={models}
+    <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+      <RenderHTML contentWidth={width || Math.max(1, Math.min(720, windowWidth - 52))} source={source} customHTMLElementModels={models}
         renderers={renderers}
         ignoredDomTags={['script', 'style', 'iframe', 'object', 'embed', 'form', 'input']}
         enableCSSInlineProcessing={false}

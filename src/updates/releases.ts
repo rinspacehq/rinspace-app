@@ -8,6 +8,11 @@ type Asset = { name: string; browser_download_url: string; digest: string; size:
 type Candidate = { version: string; tag: string; apk: Asset; provenance: Asset };
 export type AndroidUpdate = { version: string; versionCode: number; download: string; size: number; details: string };
 
+export function shouldPromptForUpdate(versionCode: number, skipped: string | null) {
+  const skippedCode = Number(skipped);
+  return !Number.isSafeInteger(skippedCode) || skippedCode <= 0 || versionCode > skippedCode;
+}
+
 const hash = /^[a-f0-9]{64}$/;
 const tagPattern = /^v(\d{1,5}\.\d{1,5}\.\d{1,5})(?:-preview\.[1-9]\d*)?$/;
 const digest = /^sha256:[a-f0-9]{64}$/;

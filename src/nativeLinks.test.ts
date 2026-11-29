@@ -8,6 +8,13 @@ test('maps published articles and exact Mastodon snowflake IDs to native screens
   assert.deepEqual(nativeTarget('https://rinspace.com/?world=inner'), { screen: 'Home', world: 'inner' });
 });
 
+test('book overview and reader links open their distinct native screens', () => {
+  assert.deepEqual(nativeTarget('https://rinspace.com/books/631/代数群'), { screen: 'Article', id: '631' });
+  assert.deepEqual(nativeTarget('https://rinspace.com/books/631/read'), { screen: 'BookReader', id: '631' });
+  assert.deepEqual(nativeTarget('https://rinspace.com/books/631/read/代数群#1-1-%E5%9F%BA%E6%9C%AC%E8%AE%B0%E5%8F%B7'),
+    { screen: 'BookReader', id: '631', chapter: '1-1-基本记号' });
+});
+
 test('ignores app authorization callbacks, off-site URLs and unclassified paths', () => {
   for (const url of [
     'com.rinspace.app://identity?code=sample', 'https://outside.example/a/279',

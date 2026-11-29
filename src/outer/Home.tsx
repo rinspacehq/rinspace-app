@@ -80,10 +80,11 @@ function Stream({ mode, active, token, open, openTag }: {
   );
 }
 
-export function OuterHome({ open, openTag, leading, signIn, token, visible, loginBusy, loginError }: {
+export function OuterHome({ open, openTag, leading, account, signIn, token, visible, loginBusy, loginError }: {
   open: (item: PublicEntry) => void;
   openTag: (id: string, title: string) => void;
   leading: ReactNode;
+  account: ReactNode;
   signIn: () => void;
   token?: string;
   visible: boolean;
@@ -96,8 +97,9 @@ export function OuterHome({ open, openTag, leading, signIn, token, visible, logi
 
   return (
     <View style={[styles.page, { backgroundColor: palette.background }]}>
-      <PageHeader leading={leading} title={t('表世界', 'Outer world')}>
+      <PageHeader leading={leading}>
         <FeedPicker options={modes} value={mode} select={setMode} />
+        {account}
       </PageHeader>
       {loginError && <Text accessibilityLiveRegion="polite" style={[styles.loginError, { color: palette.secondary, borderColor: palette.line }]}>
         {loginError === 'unavailable' ? t('手机账户授权尚未开放，可通过侧栏打开网页账户', 'Mobile sign-in is unavailable. Open your web account from the drawer.') : t('账户暂时无法连接', 'Couldn’t connect to your account')}

@@ -13,6 +13,7 @@ import { t, usePalette } from './ui';
 export type Routes = {
   Inner: undefined;
   Article: { id: string };
+  BookReader: { id: string; chapter?: string };
   ArticleEditor: { id?: string } | undefined;
   Bookmarks: undefined;
   Profile: { acct: string };
@@ -65,7 +66,7 @@ export function InnerScreen({ navigation, auth, onLink, posted, visible, leading
 
   return (
     <View style={styles.page}>
-      <PageHeader leading={leading} title={t('里世界', 'Inner world')}>
+      <PageHeader leading={leading} title={t('时间线', 'Timeline')}>
         <FeedPicker options={options} value={selected} select={setSelection} />
       </PageHeader>
       {auth.error && (
