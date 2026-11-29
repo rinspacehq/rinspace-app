@@ -8,7 +8,7 @@ import { secureUrl } from '../inner/api';
 import type { Status } from '../inner/api';
 import type { InnerSession } from '../inner/auth';
 import { Notifications } from '../inner/Notifications';
-import { InnerScreen, openComposer, signIn } from '../inner/Screen';
+import { InnerScreen, signIn } from '../inner/Screen';
 import type { StackNav } from '../inner/Screen';
 import { InnerSearch } from '../inner/Search';
 import { Action, Feedback, isChinese, t, usePalette } from '../inner/ui';
@@ -29,7 +29,7 @@ const outerSections: { key: OuterSection; text: string }[] = [
   { key: 'books', text: t('书库', 'Library') },
 ];
 
-export function NativeHome({ world, tab, select, section, selectSection, navigation, auth, outer, link, signInOuter, update, posted }: {
+export function NativeHome({ world, tab, select, section, selectSection, navigation, auth, outer, link, signInOuter, update, posted, publish }: {
   world: World;
   tab: RootTab;
   select: (tab: RootTab) => void;
@@ -42,6 +42,7 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
   signInOuter: () => void;
   update?: AndroidUpdate;
   posted?: Status;
+  publish: () => void;
 }) {
   const palette = usePalette();
   const focused = useIsFocused();
@@ -98,9 +99,8 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
   useUpdatePrompt(update, focused && !drawer && atHome);
 
   return <>
-    <RootFrame world={world} tab={tab} drawerOpen={drawer} openDrawer={openDrawer} select={select} homeHint={homeHint}
-      compose={() => inner ? openComposer(navigation, auth) : navigation.push('ArticleEditor')}
-      composeBusy={inner && Boolean(auth.busy)}>
+    <RootFrame tab={tab} drawerOpen={drawer} openDrawer={openDrawer} select={select} homeHint={homeHint}
+      publish={publish} publishBusy={inner && Boolean(auth.busy)}>
       <Pane active={showing('home', true)}>
         <InnerScreen navigation={navigation} auth={auth} posted={posted} accountAction={leading} onLink={link}
           visible={focused && showing('home', true)} />

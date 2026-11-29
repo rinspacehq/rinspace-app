@@ -1,0 +1,118 @@
+import { siteOrigin } from '../navigation.ts';
+
+const writerPath = '/write/markdown';
+export const writerUrl = new URL(writerPath, siteOrigin).href;
+
+export function isWriterPage(url: string) {
+  try {
+    const source = new URL(url);
+    return source.origin === siteOrigin && source.pathname === writerPath && !source.username && !source.password;
+  } catch {
+    return false;
+  }
+}
+
+type WriterMessage =
+  | { type: 'session'; signedIn: boolean }
+  | { type: 'leave'; request: number; pending: boolean };
+
+export function writerMessage(url: string, data: string): WriterMessage | undefined {
+  if (data.length > 160 || !isWriterPage(url)) return;
+  try {
+    const message = JSON.parse(data);
+    if (message?.type === 'session' && typeof message.signedIn === 'boolean') return message;
+    if (message?.type === 'leave' && Number.isSafeInteger(message.request) && typeof message.pending === 'boolean') return message;
+  } catch {
+    // Ignore messages that do not belong to the writing page.
+  }
+}
+
+const writerCss = `
+  html[data-rinspace-app-writer] header.rin-topbar-shell {
+    display: none;
+  }
+  html[data-rinspace-app-writer="guest"] .markdown-writer-shell {
+    pointer-events: none;
+  }
+  @media (max-width: 640px) {
+    html[data-rinspace-app-writer] .markdown-writer-shell .milkdown .ProseMirror {
+      padding-inline: clamp(16px, 5vw, 32px);
+    }
+  }
+`;
+
+export const writerHostScript = `
+  (() => {
+    if (window !== window.top || location.origin !== ${JSON.stringify(siteOrigin)} || window.rinspaceAppWriter) return;
+    const bridge = window.ReactNativeWebView;
+    if (!bridge) return;
+
+    const path = ${JSON.stringify(writerPath)};
+    const root = document.documentElement;
+    const style = document.createElement('style');
+    style.textContent = ${JSON.stringify(writerCss)};
+    document.head.append(style);
+    let session;
+    let writer;
+    let loginRequested = false;
+    let leaveTimer;
+    let interacted = false;
+
+    function update() {
+      const page = location.pathname === path ? document.querySelector('main.markdown-writer-shell') : null;
+      const state = page && document.querySelector('header.rin-topbar-shell')?.dataset.sessionState;
+      if (!state || state === 'restoring') {
+        if (writer) writer.inert = false;
+        writer = undefined;
+        session = undefined;
+        delete root.dataset.rinspaceAppWriter;
+        return;
+      }
+      const signedIn = state === 'authenticated';
+      if (signedIn && loginRequested) {
+        // The writer reads its account and selects the draft namespace at mount.
+        loginRequested = false;
+        location.reload();
+        return;
+      }
+      if (session === signedIn && writer === page) return;
+      writer = page;
+      session = signedIn;
+      root.dataset.rinspaceAppWriter = signedIn ? 'member' : 'guest';
+      writer.inert = !signedIn;
+      bridge.postMessage(JSON.stringify({ type: 'session', signedIn }));
+    }
+
+    const rememberInteraction = event => {
+      if (session && writer?.contains(event.target)) interacted = true;
+    };
+    document.addEventListener('input', rememberInteraction, true);
+    document.addEventListener('click', rememberInteraction, true);
+    new MutationObserver(update).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-session-state'] });
+    window.addEventListener('popstate', update);
+    update();
+
+    window.rinspaceAppWriter = {
+      signIn() {
+        if (location.pathname !== path || session !== false) return;
+        loginRequested = true;
+        window.dispatchEvent(new Event('rinspace:auth-dialog-request'));
+      },
+      leave(request) {
+        clearTimeout(leaveTimer);
+        const deadline = Date.now() + 12000;
+        function check() {
+          // Respect the writer's own autosave and pending-navigation guard.
+          const pending = location.pathname === path && interacted &&
+            !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+          if (pending && Date.now() < deadline) {
+            leaveTimer = setTimeout(check, 200);
+            return;
+          }
+          bridge.postMessage(JSON.stringify({ type: 'leave', request, pending }));
+        }
+        check();
+      },
+    };
+  })(); true;
+`;

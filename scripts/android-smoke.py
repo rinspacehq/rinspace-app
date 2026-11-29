@@ -26,7 +26,10 @@ CHECK_UPDATES = {'检查更新', 'Check for updates'}
 RECENT = {'最近阅读', 'Recently read'}
 ARTICLE = {'阅读', 'Read'}
 EDITOR = {'写文章', 'Write article'}
-ARTICLE_TITLE = {'文章标题', 'Article title'}
+PUBLISH_TAB = 'rinspace-tab-publish'
+WRITER_SIGN_IN = {'登录后写文章', 'Sign in to write an article'}
+SIGN_IN_OR_REGISTER = {'登录 / 注册', 'Sign in or register'}
+PHONE_NUMBER = {'手机号', '手机号码', 'Phone number'}
 NATIVE_ARTICLE = 'rinspace-outer-content-'
 ARTICLE_BODY = 'rinspace-native-article-body'
 PUBLISHED_BODY = 'rinspace-published-body'
@@ -155,7 +158,11 @@ def check_bottom_navigation():
     capture('14-mobile-notifications')
     tap(find_control(set(), HOME_TAB))
     find_control(set(), INNER_PAGE)
-    find_control(set(), 'rinspace-root-compose')
+    positions = [find_control(set(), resource) for resource in (
+        HOME_TAB, PUBLISH_TAB, 'rinspace-tab-search', 'rinspace-tab-notifications')]
+    if len({y for _, y in positions}) != 1 or [x for x, _ in positions] != sorted(x for x, _ in positions):
+        raise RuntimeError('Expected Home, Publish, Search and Notifications in that order in the bottom bar.')
+    capture('25-bottom-navigation-publish')
     print('The guest drawer opened to the right and closed to the left. Home returned from Notifications without switching worlds.', flush=True)
 
 
@@ -169,6 +176,10 @@ def check_tablet_rail():
         rail_tab = find_control(set(), 'rinspace-tab-search', timeout=35)
         if rail_tab[0] >= width / 4:
             raise RuntimeError('The wide layout did not place navigation on the left.')
+        rail_home = find_control(set(), HOME_TAB)
+        rail_publish = find_control(set(), PUBLISH_TAB)
+        if not (rail_home[0] == rail_publish[0] == rail_tab[0] and rail_home[1] < rail_publish[1] < rail_tab[1]):
+            raise RuntimeError('Publish is missing between Home and Search on the left navigation rail.')
         tap(rail_tab)
         find_control(SEARCH_FIELD)
         capture('15-tablet-navigation-rail')
@@ -248,20 +259,21 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             capture('12-native-recent-reading')
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-            tap(find_control(EDITOR))
-            title = find_control(ARTICLE_TITLE)
-            tap(title)
-            adb('shell', 'input', 'text', 'RinspaceNativeDraft')
-            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-            find_control(set(), NATIVE_ARTICLE)
-            tap(find_control(EDITOR))
-            find_control({'RinspaceNativeDraft'})
-            capture('08-native-draft-restored')
-            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-            find_control(set(), NATIVE_ARTICLE)
             tap(find_control(set(), 'rinspace-tab-search'))
             find_control(SEARCH_FIELD)
+            tap(find_control(set(), PUBLISH_TAB))
+            find_control(EDITOR)
+            find_control(WRITER_SIGN_IN, retry_network=True)
+            capture('26-markdown-publisher')
+            tap(find_control(SIGN_IN_OR_REGISTER))
+            find_control(PHONE_NUMBER, timeout=45)
+            capture('27-markdown-publisher-sign-in')
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            try:
+                find_control(SEARCH_FIELD, timeout=10)
+            except RuntimeError:
+                adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+                find_control(SEARCH_FIELD)
             find_control(set(), 'rinspace-browse-books')
             find_control(set(), 'rinspace-browse-tags')
             find_control(set(), 'rinspace-browse-graph')

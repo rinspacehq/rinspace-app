@@ -38,6 +38,7 @@ import type { OuterSection, RootTab, World } from './src/shell/navigation';
 import { Article } from './src/outer/Article';
 import { BookReader } from './src/outer/Book';
 import { ArticleEditor } from './src/outer/Editor';
+import { MarkdownPublisher } from './src/outer/MarkdownPublisher';
 import { useOuterSession } from './src/outer/auth';
 import { Feedback, t, usePalette } from './src/inner/ui';
 
@@ -278,6 +279,11 @@ function Navigation() {
     else if (navigationTarget(raw) === 'system') void Linking.openURL(raw).catch(() => Alert.alert(t('无法打开链接', 'Couldn’t open link')));
   }
 
+  function publish(navigation: Pick<StackNav, 'push'>) {
+    if (activeWorld.current === 'inner') openComposer(navigation, auth);
+    else navigation.push('MarkdownPublish');
+  }
+
   function signInOuter(navigation: StackNav) {
     if (outer.error === 'unavailable') navigation.push('Web', { url: '/me' });
     else void outer.signIn();
@@ -292,7 +298,7 @@ function Navigation() {
       <StatusBar style={palette.dark ? 'light' : 'dark'} />
       <Stack.Navigator screenOptions={{ headerBackButtonDisplayMode: 'minimal', headerTintColor: palette.accent }}
         screenLayout={({ children, route, navigation }) => detailsWithTabs.has(route.name) ?
-          <DetailFrame select={next => {
+          <DetailFrame publish={() => publish(navigation)} publishBusy={world === 'inner' && Boolean(auth.busy)} select={next => {
             if (next === 'home') selectSection('community');
             selectTab(next);
             navigation.popToTop();
@@ -301,7 +307,7 @@ function Navigation() {
           {({ navigation }) => world ? <NativeHome world={world} tab={tab} select={selectRootTab}
             section={section} selectSection={selectSection} auth={auth} outer={outer} navigation={navigation}
             link={url => openLink(navigation, url)} signInOuter={() => signInOuter(navigation)}
-            update={updates.available} posted={currentPost?.status} /> : <Feedback loading />}
+            update={updates.available} posted={currentPost?.status} publish={() => publish(navigation)} /> : <Feedback loading />}
         </Stack.Screen>
         <Stack.Screen name="AppInfo" options={{ title: t('关于 App', 'About the app') }}>
           {() => <AppInfo updates={updates} />}
@@ -319,8 +325,11 @@ function Navigation() {
           {({ navigation, route }) => <BookReader key={route.params.id} navigation={navigation} id={route.params.id}
             chapter={route.params.chapter} onLink={url => openLink(navigation, url)} />}
         </Stack.Screen>
+        <Stack.Screen name="MarkdownPublish" options={{ title: t('写文章', 'Write article') }}>
+          {({ navigation }) => <MarkdownPublisher navigation={navigation} accountId={outer.user?.id} />}
+        </Stack.Screen>
         <Stack.Screen name="ArticleEditor" options={{ title: t('写文章', 'Write article') }}>
-          {({ navigation, route }) => <ArticleEditor auth={outer} id={route.params?.id} open={id => navigation.replace('Article', { id })} onLink={url => openLink(navigation, url)} />}
+          {({ navigation, route }) => <ArticleEditor auth={outer} id={route.params?.id} legacyOwner={route.params?.legacyOwner} open={id => navigation.replace('Article', { id })} onLink={url => openLink(navigation, url)} />}
         </Stack.Screen>
         <Stack.Screen name="Graph" options={{ title: t('知识图谱', 'Knowledge graph') }}>
           {({ navigation }) => <Graph open={url => openLink(navigation, url)}
