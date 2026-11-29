@@ -12,7 +12,7 @@ import { ApiError } from '../inner/api';
 import { Feedback, IconButton, t, usePalette } from '../inner/ui';
 import { contentUrl, fromSite, outerBookPage, outerBookReviews, publicationPdfUrl, repositorySourceUrl } from './api';
 import type { BookChapter, BookPage, BookReview, PublicDocument } from './api';
-import { ArticleBody } from './ArticleBody';
+import { ArticleBody, markdownPreview } from './ArticleBody';
 import { Byline, PublicationLink, Taxonomy } from './PublicationHeader';
 import type { OpenTag } from './PublicationHeader';
 import { articleOutline } from './reading';
@@ -63,6 +63,9 @@ export function BookDetail({ doc, open, openTag, onLink, openOriginal, loading, 
   const rating = reviewData?.rating ?? doc.bookRating;
   const reviews = rating?.reviewCount ?? 0;
   const count = new Intl.NumberFormat().format(reviews);
+  const introduction = [doc.searchDescription, doc.excerpt, doc.body]
+    .find(text => text?.trim() && !/\[\[RIN_[A-Z_]+\]\]/.test(text));
+  const introductionHtml = useMemo(() => introduction ? markdownPreview(introduction) : '', [introduction]);
 
   useEffect(() => {
     if (!book?.toc?.length) return;
@@ -136,9 +139,9 @@ export function BookDetail({ doc, open, openTag, onLink, openOriginal, loading, 
         </View>}
       </View>
       {savedCopy && <Feedback message={t('暂时无法更新，正在看本机副本', 'Couldn’t update. Showing the saved copy.')} retry={refresh} />}
-      {doc.excerpt?.trim() ? <View style={[styles.card, card]}>
+      {introductionHtml ? <View style={[styles.card, card]}>
         <Text accessibilityRole="header" style={[styles.section, { color: palette.text }]}>{t('简介', 'Overview')}</Text>
-        <Text style={[styles.summary, { color: palette.text }]}>{doc.excerpt}</Text>
+        <ArticleBody html={introductionHtml} onLink={onLink} />
       </View> : null}
       {hasChapters && <View style={[styles.card, card]}>
         <Text accessibilityRole="header" style={[styles.section, { color: palette.text }]}>{t('目录', 'Contents')}</Text>

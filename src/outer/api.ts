@@ -33,6 +33,7 @@ export interface PublicEntry {
 export interface PublicDocument extends PublicEntry {
   slug: string;
   body: string;
+  searchDescription?: string;
   markdownServerRender?: boolean;
   publicationPending?: boolean;
   publicVersion?: string;
@@ -53,7 +54,7 @@ export type BookPage = {
 export type BookReview = { id: string; author: string; title?: string; body?: string; score: number };
 export type PublicTag = {
   tag_id: string; displayName?: string; name?: string; slug_name?: string;
-  html?: string; parsedText?: string; excerpt?: string; publicationPdf?: PublicDocument['publicationPdf'];
+  html?: string; parsedText?: string; excerpt?: string; usage_excerpt?: string; publicationPdf?: PublicDocument['publicationPdf'];
 };
 
 interface FeedResponse {

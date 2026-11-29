@@ -73,3 +73,11 @@ test('typesets TeX and MathML as standalone vector formulas', async () => {
   }
   assert.equal(await typesetMath('\\begin{broken}', true), undefined);
 });
+
+test('keeps every symbol of an inline formula in one SVG at its natural width', async () => {
+  const result = await typesetMath('x\\in\\mathbb{R}', false);
+  assert.ok(result && result.width > 3);
+  assert.equal([...result.svg.matchAll(/<svg\b/g)].length, 1);
+  assert.equal([...result.svg.matchAll(/<path\b/g)].length, 3);
+  assert.doesNotMatch(result.svg, /mjx-break/);
+});
