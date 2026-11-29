@@ -56,7 +56,7 @@ export const writerHostScript = `
     let writer;
     let loginRequested = false;
     let leaveTimer;
-    let interacted = false;
+    let lastInteraction = 0;
 
     function update() {
       const page = location.pathname === path ? document.querySelector('main.markdown-writer-shell') : null;
@@ -84,7 +84,7 @@ export const writerHostScript = `
     }
 
     const rememberInteraction = event => {
-      if (session && writer?.contains(event.target)) interacted = true;
+      if (session && writer?.contains(event.target)) lastInteraction = Date.now();
     };
     document.addEventListener('input', rememberInteraction, true);
     document.addEventListener('click', rememberInteraction, true);
@@ -102,9 +102,11 @@ export const writerHostScript = `
         clearTimeout(leaveTimer);
         const deadline = Date.now() + 12000;
         function check() {
-          // Respect the writer's own autosave and pending-navigation guard.
-          const pending = location.pathname === path && interacted &&
-            !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+          // Milkdown publishes document changes after a 200 ms debounce.
+          // Allow the last edit to reach the web writer before checking its autosave guard.
+          const pending = location.pathname === path && lastInteraction > 0 &&
+            (Date.now() - lastInteraction < 300 ||
+              !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
           if (pending && Date.now() < deadline) {
             leaveTimer = setTimeout(check, 200);
             return;
