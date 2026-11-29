@@ -35,8 +35,8 @@ function snippet(html: string) {
   return DomUtils.innerText(parseDocument(html)).replace(/\s+/g, ' ').trim();
 }
 
-export function InnerSearch({ auth, navigation, leading, active = true }: {
-  auth: InnerSession; navigation: StackNav; leading?: ReactNode; active?: boolean;
+export function InnerSearch({ auth, navigation, accountAction, active = true }: {
+  auth: InnerSession; navigation: StackNav; accountAction?: ReactNode; active?: boolean;
 }) {
   const palette = usePalette();
   const token = auth.session?.token;
@@ -103,16 +103,16 @@ export function InnerSearch({ auth, navigation, leading, active = true }: {
 
   return <View style={{ flex: 1 }}>
     <View style={styles.search}>
-      {leading}
       <TextInput style={[styles.input, { color: palette.text, borderColor: palette.line, backgroundColor: palette.surface }]}
         value={input} onChangeText={setInput} placeholder={t('搜索推文、用户、话题', 'Search posts, people and topics')}
         placeholderTextColor={palette.secondary} accessibilityLabel={t('搜索词', 'Search query')}
-        returnKeyType="search" autoFocus={!leading} maxLength={100} onSubmitEditing={search} />
+        returnKeyType="search" autoFocus={!accountAction} maxLength={100} onSubmitEditing={search} />
       {query && <IconButton name="x" label={t('清除搜索', 'Clear search')}
         onPress={() => { setInput(''); submit(''); setResult(undefined); select('all'); }} />}
       <IconButton name="search" filled label={t('搜索', 'Search')} disabled={!input.trim()} onPress={search} />
+      {accountAction}
     </View>
-    {!query && leading ? <>
+    {!query && accountAction ? <>
       <FeedTabs tabs={discovery} selected={discoverMode} onSelect={selectDiscover} />
       <View style={{ flex: 1 }}>
         {discovery.map(({ key }) => <Discover key={key} mode={key} active={active && discoverMode === key}

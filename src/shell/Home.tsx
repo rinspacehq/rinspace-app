@@ -102,7 +102,7 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
       compose={() => inner ? openComposer(navigation, auth) : navigation.push('ArticleEditor')}
       composeBusy={inner && Boolean(auth.busy)}>
       <Pane active={showing('home', true)}>
-        <InnerScreen navigation={navigation} auth={auth} posted={posted} leading={leading} onLink={link}
+        <InnerScreen navigation={navigation} auth={auth} posted={posted} accountAction={leading} onLink={link}
           visible={focused && showing('home', true)} />
       </Pane>
       <Pane active={communityVisible}>
@@ -114,14 +114,14 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
         <Browse key={section} kind={section} open={openArticle} openTag={openTag} />
       </Pane>}
       <Pane active={showing('search', true)}>
-        <InnerSearch auth={auth} navigation={navigation} leading={leading} active={focused && showing('search', true)} />
+        <InnerSearch auth={auth} navigation={navigation} accountAction={leading} active={focused && showing('search', true)} />
       </Pane>
       <Pane active={showing('search', false)}>
         <Browse kind="search" leading={leading} open={openArticle} openTag={openTag}
           discovery={<BrowseEntrypoints open={kind => kind === 'graph' ? navigation.push('Graph') : navigation.push('Browse', { kind })} />} />
       </Pane>
       <Pane active={showing('notifications')}>
-        <PageHeader leading={leading} title={t('通知', 'Notifications')} />
+        <PageHeader leading={inner ? undefined : leading} title={t('通知', 'Notifications')}>{inner && leading}</PageHeader>
         {inner ? auth.session ? <Notifications key={auth.session.account.id} token={auth.session.token}
           active={showing('notifications')} open={id => navigation.push('Thread', { id })} /> :
           <View style={{ gap: 6, alignItems: 'center' }}>

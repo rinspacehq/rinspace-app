@@ -50,12 +50,12 @@ export function openComposer(navigation: StackNav, auth: InnerSession, status?: 
   else signIn(auth, open);
 }
 
-export function InnerScreen({ navigation, auth, onLink, posted, visible, leading }: {
+export function InnerScreen({ navigation, auth, onLink, posted, visible, accountAction }: {
   navigation: StackNav;
   auth: InnerSession;
   onLink: (url: string) => void;
   visible: boolean;
-  leading: ReactNode;
+  accountAction: ReactNode;
   posted?: Status;
 }) {
   const palette = usePalette();
@@ -66,8 +66,9 @@ export function InnerScreen({ navigation, auth, onLink, posted, visible, leading
 
   return (
     <View style={styles.page}>
-      <PageHeader leading={leading} title={t('时间线', 'Timeline')}>
-        <FeedPicker options={options} value={selected} select={setSelection} />
+      <PageHeader leading={<FeedPicker options={options} value={selected} select={setSelection} align="left"
+        testID="rinspace-inner-feed-picker" />}>
+        {accountAction}
       </PageHeader>
       {auth.error && (
         <View style={[styles.accountError, { borderBottomColor: palette.line }]}>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { articleOutline, parseReadingPosition, positionAt, readingDestination, readingVersion, storedMarkdownHtml } from './reading.ts';
-import { bodyBridge, bodyDocument, readBodyMessage } from './bodyDocument.ts';
+import { bodyBridge, bodyDocument, bodyOrigin, isBodySource, readBodyMessage } from './bodyDocument.ts';
 import { markdownPreview } from './articleMarkup.ts';
 import { loadAuthorAvatar } from './authorProfiles.ts';
 
@@ -78,6 +78,10 @@ test('retains math CSS and MathML and removes executable publication elements', 
 });
 
 test('validates measured document height and navigation messages', () => {
+  assert.ok(isBodySource(bodyOrigin));
+  assert.ok(isBodySource(new URL(bodyOrigin).origin));
+  assert.ok(isBodySource('about:blank'));
+  assert.ok(!isBodySource('https://rinspace.com/'));
   const filtered = { kind: 'layout', height: 1200, headings: [[0, 0], [1, 44]] };
   assert.deepEqual(readBodyMessage(JSON.stringify(filtered)), filtered);
   assert.equal(readBodyMessage('{"kind":"layout","height":1,"headings":[[0,-1]]}'), undefined);
