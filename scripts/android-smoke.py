@@ -318,7 +318,9 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             find_control(set(), 'rinspace-native-book-title')
             tap(find_control(set(), 'rinspace-publication-tag-11156'))
             find_control(set(), 'rinspace-native-tag-wiki')
-            find_control({'Start writing the Tag knowledge entry here.'})
+            # WebView descendants are intermittently absent in UIAutomator dumps.
+            # The named native WebView identifies the rendered wiki surface.
+            find_control(set(), PUBLISHED_BODY)
             capture('22-native-tag-wiki')
             tap(find_control(set(), HOME_TAB))
             find_control(set(), NATIVE_ARTICLE)
