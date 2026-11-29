@@ -7,7 +7,7 @@ import { AppState, Platform } from 'react-native';
 import { androidMirror, androidUpdate, findCandidate, mirrorUpdate, releaseRepository } from './releases';
 import type { AndroidUpdate } from './releases';
 
-const day = 24 * 60 * 60 * 1000;
+const checkInterval = 4 * 60 * 60 * 1000;
 const version = Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? '';
 const versionCode = Number(Application.nativeBuildVersion);
 const previews = Constants.expoConfig?.extra?.androidReleaseChannel === 'preview';
@@ -88,13 +88,13 @@ export function useUpdates() {
           const snapshot: ReleaseSnapshot | undefined = JSON.parse((await AsyncStorage.getItem(checkKey)) ?? 'null') ?? undefined;
           if (controller.signal.aborted) return;
           if (!operation.manual && snapshot && Number.isFinite(snapshot.checked) && snapshot.checked <= Date.now()) {
-            if (Date.now() - snapshot.checked < day) {
+            if (Date.now() - snapshot.checked < checkInterval) {
               display(snapshot);
               return;
             }
           }
         } catch {
-          // Retry against GitHub if the saved response cannot be read.
+          // Check the release source when the cached response is unavailable.
         }
       }
       if (controller.signal.aborted) return;
@@ -113,8 +113,9 @@ export function useUpdates() {
   useEffect(() => {
     if (!enabled) return;
     const launch = setTimeout(() => void check(false), 1600);
+    const interval = setInterval(() => { if (AppState.currentState === 'active') void check(false); }, checkInterval);
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') void check(false); });
-    return () => { clearTimeout(launch); subscription.remove(); active.current?.controller.abort(); };
+    return () => { clearTimeout(launch); clearInterval(interval); subscription.remove(); active.current?.controller.abort(); };
   }, [check, enabled]);
 
   return { version, versionCode, enabled, available, state, checked, check };

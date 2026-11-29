@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import {
-  AccessibilityInfo, Alert, Animated, Easing, Image, Modal, Pressable, ScrollView, StatusBar,
+  AccessibilityInfo, Alert, Animated, Easing, Image, Modal, PanResponder, Pressable, ScrollView, StatusBar,
   StyleSheet, Text, View, findNodeHandle, useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DrawerAccount } from './accountDrawerBridge';
+import { drawerDismissal } from './shell/navigation';
 
 const labels = {
   zh: { title: '个人账户', web: '在网页打开里世界', signIn: '登录', app: '关于 App', update: '可用更新', recent: '最近阅读', close: '关闭', profile: '个人主页', bookmarks: '收藏', writing: '创作中心', wallet: '钱包', settings: '设置', signOut: '退出登录', confirmSignOut: '退出当前账户？', cancel: '取消' },
@@ -30,13 +31,14 @@ export function AccountDrawer({ account, app, side = 'right', onAction }: { side
   const heading = useRef<ComponentRef<typeof Text>>(null);
   const progress = useRef(new Animated.Value(0)).current;
   const closing = useRef(false);
+  const dragging = useRef(false);
   const reducedMotion = useRef(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
     AccessibilityInfo.isReduceMotionEnabled().catch(() => false).then(reduced => {
-      if (!active || closing.current) return;
+      if (!active || closing.current || dragging.current) return;
       reducedMotion.current = reduced;
       Animated.timing(progress, {
         toValue: 1, duration: reduced ? 0 : 220, easing: Easing.out(Easing.cubic), useNativeDriver: true,
@@ -45,13 +47,49 @@ export function AccountDrawer({ account, app, side = 'right', onAction }: { side
     return () => { active = false; progress.stopAnimation(); };
   }, [progress]);
 
-  function finish(action: DrawerAction) {
+  const finish = useCallback((action: DrawerAction) => {
     if (closing.current) return;
     closing.current = true;
     Animated.timing(progress, {
       toValue: 0, duration: reducedMotion.current ? 0 : 170, easing: Easing.in(Easing.cubic), useNativeDriver: true,
     }).start(({ finished }) => { if (finished) onAction(action); });
-  }
+  }, [onAction, progress]);
+
+  const swipe = useMemo(() => {
+    let start: { x: number; y: number } | undefined;
+    const direction = side === 'left' ? -1 : 1;
+    const settle = () => {
+      dragging.current = false;
+      start = undefined;
+      if (!closing.current) Animated.timing(progress, {
+        toValue: 1, duration: reducedMotion.current ? 0 : 160, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+      }).start();
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: ({ nativeEvent }) => {
+        start = nativeEvent.touches.length === 1 ? { x: nativeEvent.pageX, y: nativeEvent.pageY } : undefined;
+        return false;
+      },
+      onMoveShouldSetPanResponderCapture: ({ nativeEvent }) => !closing.current && start !== undefined &&
+        nativeEvent.touches.length === 1 && drawerDismissal(nativeEvent.pageX - start.x, nativeEvent.pageY - start.y, 0, side, panelWidth, 'start'),
+      onPanResponderGrant: () => {
+        dragging.current = true;
+        progress.stopAnimation();
+      },
+      onPanResponderMove: ({ nativeEvent }) => {
+        if (!start || reducedMotion.current) return;
+        progress.setValue(Math.max(0, Math.min(1, 1 - (nativeEvent.pageX - start.x) * direction / panelWidth)));
+      },
+      onPanResponderRelease: ({ nativeEvent }, gesture) => {
+        if (start && drawerDismissal(nativeEvent.pageX - start.x, nativeEvent.pageY - start.y, gesture.vx, side, panelWidth, 'finish')) {
+          dragging.current = false;
+          start = undefined;
+          finish({ type: 'close' });
+        } else settle();
+      },
+      onPanResponderTerminate: settle,
+    });
+  }, [finish, panelWidth, progress, side]);
 
   const signedIn = 'profilePath' in account ? account : undefined;
   const inner = Boolean(signedIn?.handle);
@@ -79,6 +117,7 @@ export function AccountDrawer({ account, app, side = 'right', onAction }: { side
           <Pressable accessible={false} style={styles.fill} onPress={() => finish({ type: 'close' })} />
         </Animated.View>
         <Animated.View
+          {...swipe.panHandlers}
           accessibilityViewIsModal
           onAccessibilityEscape={() => finish({ type: 'close' })}
           style={[styles.panel, {

@@ -18,14 +18,14 @@ const tabs: { key: RootTab; icon: Icon; label: string }[] = [
   { key: 'notifications', icon: 'bell', label: t('通知', 'Notifications') },
 ];
 
-export function RootFrame({ children, world, tab, drawerOpen, openDrawer, select, flip, compose, composeBusy }: {
+export function RootFrame({ children, world, tab, drawerOpen, openDrawer, select, homeHint, compose, composeBusy }: {
   children: ReactNode;
   world: World;
   tab: RootTab;
   drawerOpen: boolean;
   openDrawer: () => void;
   select: (tab: RootTab) => void;
-  flip: () => void;
+  homeHint?: string;
   compose: () => void;
   composeBusy?: boolean;
 }) {
@@ -55,8 +55,6 @@ export function RootFrame({ children, world, tab, drawerOpen, openDrawer, select
     });
   }, [drawerOpen, focused, openDrawer, wide, width]);
   const actionLabel = world === 'inner' ? t('发推文', 'New post') : t('写文章', 'Write article');
-  const flipLabel = world === 'inner' ? t('翻到表世界', 'Flip to the outer world') : t('翻到里世界', 'Flip to the inner world');
-  const destination = world === 'inner' ? t('表世界', 'Outer world') : t('里世界', 'Inner world');
   const action = (floating: boolean) => <Pressable accessibilityRole="button" accessibilityLabel={actionLabel}
     disabled={composeBusy} testID="rinspace-root-compose"
     onPress={() => { Keyboard.dismiss(); compose(); }}
@@ -66,13 +64,32 @@ export function RootFrame({ children, world, tab, drawerOpen, openDrawer, select
     <Feather name={world === 'inner' ? 'feather' : 'edit-3'} size={22} color={palette.onAccent} />
   </Pressable>;
 
-  const bar = <View testID={wide ? 'rinspace-navigation-rail' : 'rinspace-bottom-bar'}
+  const bar = <NavigationBar wide={wide} tab={tab} select={select} homeHint={homeHint}>{wide && action(false)}</NavigationBar>;
+
+  return <SafeAreaView edges={['top', 'right', 'left', 'bottom']} style={[styles.safe, {
+    backgroundColor: palette.surface, flexDirection: wide ? 'row' : 'column',
+  }]}>
+    {wide && bar}
+    <View style={[styles.content, { backgroundColor: palette.background }]} {...swipe.panHandlers}>
+      {children}
+      {!wide && tab === 'home' && action(true)}
+    </View>
+    {!wide && bar}
+  </SafeAreaView>;
+}
+
+function NavigationBar({ wide, tab, select, homeHint, children }: {
+  wide: boolean; tab?: RootTab; select: (tab: RootTab) => void; homeHint?: string; children?: ReactNode;
+}) {
+  const palette = usePalette();
+  return <View testID={wide ? 'rinspace-navigation-rail' : 'rinspace-bottom-bar'}
     style={[wide ? styles.rail : styles.bottom, { borderColor: palette.line, backgroundColor: palette.surface }]}>
     <View accessibilityRole="tablist" style={wide ? styles.railTabs : styles.barTabs}>
       {tabs.map(item => {
         const selected = tab === item.key;
         const color = selected ? palette.accent : palette.secondary;
         return <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={item.label}
+          accessibilityHint={item.key === 'home' ? homeHint : undefined}
           testID={`rinspace-tab-${item.key}`} style={({ pressed }) => [
             styles.tabItem, wide && styles.railItem, { backgroundColor: pressed ? palette.background : 'transparent' },
           ]} onPress={() => { Keyboard.dismiss(); select(item.key); }}>
@@ -83,24 +100,17 @@ export function RootFrame({ children, world, tab, drawerOpen, openDrawer, select
         </Pressable>;
       })}
     </View>
-    <Pressable accessibilityRole="button" accessibilityLabel={flipLabel} testID="rinspace-world-switch"
-      style={({ pressed }) => [styles.tabItem, wide ? styles.railFlip : styles.flip, {
-        borderColor: palette.line, backgroundColor: pressed ? palette.background : 'transparent',
-      }]} onPress={() => { Keyboard.dismiss(); flip(); }}>
-      <View style={styles.tabIcon}><Feather name="layers" size={20} color={palette.accent} /></View>
-      <Text numberOfLines={1} style={{ color: palette.accent, fontSize: 11, fontWeight: '600' }}>{destination}</Text>
-    </Pressable>
-    {wide && action(false)}
+    {children}
   </View>;
+}
 
-  return <SafeAreaView edges={['top', 'right', 'left', 'bottom']} style={[styles.safe, {
-    backgroundColor: palette.surface, flexDirection: wide ? 'row' : 'column',
-  }]}>
+export function DetailFrame({ children, select }: { children: ReactNode; select: (tab: RootTab) => void }) {
+  const { width } = useWindowDimensions();
+  const wide = usesRail(width);
+  const bar = <NavigationBar wide={wide} select={select} />;
+  return <SafeAreaView edges={['left', 'right', 'bottom']} style={[styles.safe, { flexDirection: wide ? 'row' : 'column' }]}>
     {wide && bar}
-    <View style={[styles.content, { backgroundColor: palette.background }]} {...swipe.panHandlers}>
-      {children}
-      {!wide && tab === 'home' && action(true)}
-    </View>
+    <View style={styles.content}>{children}</View>
     {!wide && bar}
   </SafeAreaView>;
 }
@@ -121,25 +131,25 @@ export function AccountTrigger({ avatar, open }: { avatar?: string; open: () => 
   </Pressable>;
 }
 
-export function PageHeader({ leading, title, children }: { leading: ReactNode; title: string; children?: ReactNode }) {
+export function PageHeader({ leading, title, children }: { leading?: ReactNode; title?: string; children?: ReactNode }) {
   const palette = usePalette();
   return <View style={[styles.header, { borderColor: palette.line, backgroundColor: palette.surface }]}>
     {leading}
-    <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]} numberOfLines={1}>{title}</Text>
+    {title ? <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]} numberOfLines={1}>{title}</Text> : <View style={styles.content} />}
     {children}
   </View>;
 }
 
-export function FeedPicker<T extends string>({ value, options, select }: {
-  value: T; options: { key: T; text: string }[]; select: (item: T) => void;
+export function FeedPicker<T extends string>({ value, options, select, align = 'right', testID = 'rinspace-feed-picker' }: {
+  value: T; options: { key: T; text: string }[]; select: (item: T) => void; align?: 'left' | 'right'; testID?: string;
 }) {
   const [open, setOpen] = useState(false);
   const palette = usePalette();
-  const { top, right } = useSafeAreaInsets();
+  const { top, left, right } = useSafeAreaInsets();
   const current = options.find(option => option.key === value)?.text;
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel={t(`切换列表，当前${current}`, `Change feed, current: ${current}`)}
-      accessibilityState={{ expanded: open }} testID="rinspace-feed-picker"
+      accessibilityState={{ expanded: open }} testID={testID}
       style={styles.picker} onPress={() => setOpen(true)}>
       <Text numberOfLines={1} style={{ color: palette.accent, fontWeight: '600', flexShrink: 1 }}>{current}</Text>
       <Feather name="chevron-down" color={palette.accent} size={16} />
@@ -147,7 +157,8 @@ export function FeedPicker<T extends string>({ value, options, select }: {
     <Modal transparent statusBarTranslucent navigationBarTranslucent visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
       <View style={styles.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessible={false} />
-        <View accessibilityViewIsModal style={[styles.menu, { top: top + 52, right: right + 12, backgroundColor: palette.surface, borderColor: palette.line }]}>
+        <View accessibilityViewIsModal style={[styles.menu, { top: top + 52, backgroundColor: palette.surface, borderColor: palette.line },
+          align === 'left' ? { left: left + 12 } : { right: right + 12 }]}>
           {options.map(option => <Pressable key={option.key} accessibilityRole="menuitem" accessibilityState={{ selected: value === option.key }}
             style={({ pressed }) => [styles.option, { backgroundColor: pressed || value === option.key ? palette.background : palette.surface }]}
             onPress={() => { setOpen(false); select(option.key); }}>
@@ -166,14 +177,12 @@ const styles = StyleSheet.create({
   pane: { ...StyleSheet.absoluteFill, flex: 1 },
   inactive: { opacity: 0 },
   bottom: { minHeight: 55, flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
-  barTabs: { flex: 3, flexDirection: 'row' },
+  barTabs: { flex: 1, flexDirection: 'row' },
   rail: { width: 88, borderRightWidth: StyleSheet.hairlineWidth, gap: 8, paddingVertical: 12 },
   railTabs: { gap: 8 },
   railItem: { flex: 0 },
   tabItem: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 1, paddingHorizontal: 3 },
   tabIcon: { minWidth: 40, height: 27, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  flip: { borderLeftWidth: StyleSheet.hairlineWidth },
-  railFlip: { flex: 0, marginTop: 'auto', borderTopWidth: StyleSheet.hairlineWidth },
   compose: { width: 53, height: 53, borderRadius: 27, justifyContent: 'center', alignItems: 'center', elevation: 3 },
   floatingCompose: { position: 'absolute', right: 16, bottom: 13 },
   railCompose: { alignSelf: 'center', marginVertical: 6 },

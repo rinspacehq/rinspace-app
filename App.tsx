@@ -32,8 +32,11 @@ import { RecentArticles } from './src/outer/RecentArticles';
 import { AppInfo } from './src/updates/AppInfo';
 import { useUpdates } from './src/updates/useUpdates';
 import { NativeHome } from './src/shell/Home';
-import type { RootTab, World } from './src/shell/navigation';
+import { DetailFrame } from './src/shell/layout';
+import { isHome } from './src/shell/navigation';
+import type { OuterSection, RootTab, World } from './src/shell/navigation';
 import { Article } from './src/outer/Article';
+import { BookReader } from './src/outer/Book';
 import { ArticleEditor } from './src/outer/Editor';
 import { useOuterSession } from './src/outer/auth';
 import { Feedback, t, usePalette } from './src/inner/ui';
@@ -43,6 +46,8 @@ const isChinese = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().s
 const pageCopy = isChinese
   ? { loading: '正在加载页面…', failed: '暂时无法加载页面', detail: '请检查网络连接后重试。', retry: '重试' }
   : { loading: 'Loading the page…', failed: 'Couldn’t load the page', detail: 'Check your connection and try again.', retry: 'Retry' };
+
+const detailsWithTabs = new Set<keyof Routes>(['AppInfo', 'RecentArticles', 'Article', 'BookReader', 'Graph', 'Browse', 'Bookmarks', 'Profile', 'InnerTopic', 'Thread']);
 
 function RinspaceSite({ initialUrl, onInner }: { initialUrl: string; onInner: () => void }) {
   const web = useRef<WebView<unknown>>(null);
@@ -160,10 +165,16 @@ function Navigation() {
   const nav = useNavigationContainerRef<Routes>();
   const [world, setWorld] = useState<World>();
   const [tab, setTab] = useState<RootTab>('home');
+  const [section, setSection] = useState<OuterSection>('community');
   const activeTab = useRef<RootTab>('home');
+  const activeSection = useRef<OuterSection>('community');
   const selectTab = useCallback((next: RootTab) => {
     activeTab.current = next;
     setTab(next);
+  }, []);
+  const selectSection = useCallback((next: OuterSection) => {
+    activeSection.current = next;
+    setSection(next);
   }, []);
   const activeWorld = useRef<World | undefined>(undefined);
   const priorWorld = useRef<World | undefined>(undefined);
@@ -174,9 +185,20 @@ function Navigation() {
     priorWorld.current = remember ? activeWorld.current : undefined;
     activeWorld.current = value;
     setWorld(value);
+    selectSection('community');
     selectTab('home');
     void AsyncStorage.setItem(worldKey, value).catch(() => undefined);
-  }, [selectTab]);
+  }, [selectSection, selectTab]);
+
+  const selectRootTab = useCallback((next: RootTab) => {
+    const current = activeWorld.current;
+    if (next === 'home' && current && isHome(current, activeTab.current, activeSection.current)) {
+      chooseWorld(current === 'inner' ? 'outer' : 'inner');
+      return;
+    }
+    if (next === 'home') selectSection('community');
+    selectTab(next);
+  }, [chooseWorld, selectSection, selectTab]);
 
   const openTarget = useCallback((target: NativeTarget) => {
     if (!nav.isReady()) {
@@ -185,6 +207,7 @@ function Navigation() {
     }
     if (target.screen === 'Home') {
       chooseWorld(target.world);
+      selectSection('community');
       selectTab('home');
       nav.navigate('Inner');
     } else if (target.screen === 'Profile') {
@@ -193,11 +216,14 @@ function Navigation() {
     } else if (target.screen === 'InnerTopic') {
       chooseWorld('inner');
       nav.navigate('InnerTopic', { name: target.name });
+    } else if (target.screen === 'BookReader') {
+      chooseWorld('outer');
+      nav.navigate('BookReader', { id: target.id, chapter: target.chapter });
     } else {
       chooseWorld(target.screen === 'Thread' ? 'inner' : 'outer');
       nav.navigate(target.screen, { id: target.id });
     }
-  }, [chooseWorld, nav, selectTab]);
+  }, [chooseWorld, nav, selectSection, selectTab]);
 
   useEffect(() => {
     let mounted = true;
@@ -218,12 +244,16 @@ function Navigation() {
         selectTab('home');
         return true;
       }
+      if (activeWorld.current === 'outer' && activeSection.current !== 'community') {
+        selectSection('community');
+        return true;
+      }
       if (!priorWorld.current) return false;
       chooseWorld(priorWorld.current, false);
       return true;
     });
     return () => { mounted = false; links.remove(); removePush(); back.remove(); };
-  }, [chooseWorld, nav, openTarget, selectTab]);
+  }, [chooseWorld, nav, openTarget, selectSection, selectTab]);
   const [posted, setPosted] = useState<{ status: Status; parent?: string }>();
   const currentPost = posted?.status.account.id === auth.session?.account.id ? posted : undefined;
   const baseTheme = palette.dark ? DarkTheme : DefaultTheme;
@@ -236,6 +266,7 @@ function Navigation() {
     const url = new URL(raw);
     const target = nativeTarget(raw);
     if (target?.screen === 'Article' || target?.screen === 'Thread') navigation.push(target.screen, { id: target.id });
+    else if (target?.screen === 'BookReader') navigation.push('BookReader', { id: target.id, chapter: target.chapter });
     else if (target?.screen === 'Profile') navigation.push('Profile', { acct: target.acct });
     else if (target?.screen === 'InnerTopic') navigation.push('InnerTopic', { name: target.name });
     else if (target?.screen === 'Home') openTarget(target);
@@ -255,12 +286,18 @@ function Navigation() {
       if (next) openTarget(next);
     }}>
       <StatusBar style={palette.dark ? 'light' : 'dark'} />
-      <Stack.Navigator screenOptions={{ headerBackButtonDisplayMode: 'minimal', headerTintColor: palette.accent }}>
+      <Stack.Navigator screenOptions={{ headerBackButtonDisplayMode: 'minimal', headerTintColor: palette.accent }}
+        screenLayout={({ children, route, navigation }) => detailsWithTabs.has(route.name) ?
+          <DetailFrame select={next => {
+            if (next === 'home') selectSection('community');
+            selectTab(next);
+            navigation.popToTop();
+          }}>{children}</DetailFrame> : <>{children}</>}>
         <Stack.Screen name="Inner" options={{ headerShown: false }}>
-          {({ navigation }) => world ? <NativeHome world={world} tab={tab} select={selectTab}
-            flip={() => chooseWorld(world === 'inner' ? 'outer' : 'inner')} auth={auth} outer={outer} navigation={navigation}
+          {({ navigation }) => world ? <NativeHome world={world} tab={tab} select={selectRootTab}
+            section={section} selectSection={selectSection} auth={auth} outer={outer} navigation={navigation}
             link={url => openLink(navigation, url)} signInOuter={() => signInOuter(navigation)}
-            update={updates.available?.version} posted={currentPost?.status} /> : <Feedback loading />}
+            update={updates.available} posted={currentPost?.status} /> : <Feedback loading />}
         </Stack.Screen>
         <Stack.Screen name="AppInfo" options={{ title: t('关于 App', 'About the app') }}>
           {() => <AppInfo updates={updates} />}
@@ -270,7 +307,13 @@ function Navigation() {
         </Stack.Screen>
         <Stack.Screen name="Article" options={{ title: t('阅读', 'Read') }}>
           {({ navigation, route }) => <Article navigation={navigation} id={route.params.id} accountId={outer.user?.id}
-            edit={id => navigation.push('ArticleEditor', { id })} openOriginal={url => navigation.push('Web', { url })} onLink={url => openLink(navigation, url)} />}
+            edit={id => navigation.push('ArticleEditor', { id })} onLink={url => openLink(navigation, url)}
+            openOriginal={url => navigation.push('Web', { url })}
+            openTag={(tagId, title) => navigation.push('Browse', { kind: 'tag', tagId, title })} />}
+        </Stack.Screen>
+        <Stack.Screen name="BookReader" options={{ title: t('阅读', 'Read') }}>
+          {({ navigation, route }) => <BookReader key={route.params.id} navigation={navigation} id={route.params.id}
+            chapter={route.params.chapter} onLink={url => openLink(navigation, url)} />}
         </Stack.Screen>
         <Stack.Screen name="ArticleEditor" options={{ title: t('写文章', 'Write article') }}>
           {({ navigation, route }) => <ArticleEditor auth={outer} id={route.params?.id} open={id => navigation.replace('Article', { id })} onLink={url => openLink(navigation, url)} />}

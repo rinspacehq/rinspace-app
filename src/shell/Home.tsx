@@ -17,20 +17,30 @@ import type { useOuterSession } from '../outer/auth';
 import { Browse, BrowseEntrypoints } from '../outer/Browse';
 import { OuterHome } from '../outer/Home';
 import { OuterNotifications } from '../outer/Notifications';
-import { AccountTrigger, PageHeader, Pane, RootFrame } from './layout';
-import type { RootTab, World } from './navigation';
+import type { AndroidUpdate } from '../updates/releases';
+import { useUpdatePrompt } from '../updates/useUpdatePrompt';
+import { AccountTrigger, FeedPicker, PageHeader, Pane, RootFrame } from './layout';
+import { isHome } from './navigation';
+import type { OuterSection, RootTab, World } from './navigation';
 
-export function NativeHome({ world, tab, select, flip, navigation, auth, outer, link, signInOuter, update, posted }: {
+const outerSections: { key: OuterSection; text: string }[] = [
+  { key: 'community', text: t('社区流', 'Community') },
+  { key: 'tags', text: t('标签', 'Tags') },
+  { key: 'books', text: t('书库', 'Library') },
+];
+
+export function NativeHome({ world, tab, select, section, selectSection, navigation, auth, outer, link, signInOuter, update, posted }: {
   world: World;
   tab: RootTab;
   select: (tab: RootTab) => void;
-  flip: () => void;
+  section: OuterSection;
+  selectSection: (section: OuterSection) => void;
   navigation: StackNav;
   auth: InnerSession;
   outer: ReturnType<typeof useOuterSession>;
   link: (url: string) => void;
   signInOuter: () => void;
-  update?: string;
+  update?: AndroidUpdate;
   posted?: Status;
 }) {
   const palette = usePalette();
@@ -78,19 +88,31 @@ export function NativeHome({ world, tab, select, flip, navigation, auth, outer, 
   const showing = (worldTab: RootTab, inInner = inner) => tab === worldTab && inInner === inner;
   const openArticle = (id: string) => navigation.push('Article', { id });
   const openTag = (tagId: string, title: string) => navigation.push('Browse', { kind: 'tag', tagId, title });
+  const sectionPicker = <FeedPicker value={section} options={outerSections} select={selectSection}
+    align="left" testID="rinspace-outer-section-picker" />;
+  const communityVisible = showing('home', false) && section === 'community';
+  const atHome = isHome(world, tab, section);
+  const homeHint = atHome
+    ? inner ? t('切换到表世界', 'Switch to the outer world') : t('切换到里世界', 'Switch to the inner world')
+    : undefined;
+  useUpdatePrompt(update, focused && !drawer && atHome);
 
   return <>
-    <RootFrame world={world} tab={tab} drawerOpen={drawer} openDrawer={openDrawer} select={select} flip={flip}
+    <RootFrame world={world} tab={tab} drawerOpen={drawer} openDrawer={openDrawer} select={select} homeHint={homeHint}
       compose={() => inner ? openComposer(navigation, auth) : navigation.push('ArticleEditor')}
       composeBusy={inner && Boolean(auth.busy)}>
       <Pane active={showing('home', true)}>
         <InnerScreen navigation={navigation} auth={auth} posted={posted} leading={leading} onLink={link}
           visible={focused && showing('home', true)} />
       </Pane>
-      <Pane active={showing('home', false)}>
-        <OuterHome token={outer.token} leading={leading} signIn={signInOuter} loginBusy={outer.busy} loginError={outer.error}
-          open={item => openArticle(item.id)} openTag={openTag} visible={focused && showing('home', false)} />
+      <Pane active={communityVisible}>
+        <OuterHome token={outer.token} leading={sectionPicker} account={leading} signIn={signInOuter} loginBusy={outer.busy} loginError={outer.error}
+          open={item => openArticle(item.id)} openTag={openTag} visible={focused && communityVisible} />
       </Pane>
+      {section !== 'community' && <Pane active={showing('home', false)}>
+        <PageHeader leading={sectionPicker}>{leading}</PageHeader>
+        <Browse key={section} kind={section} open={openArticle} openTag={openTag} />
+      </Pane>}
       <Pane active={showing('search', true)}>
         <InnerSearch auth={auth} navigation={navigation} leading={leading} active={focused && showing('search', true)} />
       </Pane>
@@ -111,6 +133,6 @@ export function NativeHome({ world, tab, select, flip, navigation, auth, outer, 
       </Pane>
     </RootFrame>
     {drawer && <AccountDrawer side="left" account={identity} onAction={finish}
-      app={{ update, recent: !inner, innerWeb: inner }} />}
+      app={{ update: update?.version, recent: !inner, innerWeb: inner }} />}
   </>;
 }

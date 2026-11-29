@@ -9,8 +9,11 @@ import xml.etree.ElementTree as ET
 
 
 APP_ID = 'com.rinspace.app'
-OUTER_PAGE = {'翻到里世界', 'Flip to the inner world', '全部公告', 'All announcements'}
-OUTER_SWITCH = {'翻到表世界', 'Flip to the outer world', '切换到表世界', 'Switch to outer world'}
+INNER_PAGE = {'时间线', 'Timeline'}
+OUTER_SECTION = 'rinspace-outer-section-picker'
+HOME_TAB = 'rinspace-tab-home'
+TAG_SECTION = {'标签', 'Tags'}
+BOOK_SECTION = {'书库', 'Library'}
 RETRY = {'重试', 'Retry'}
 CONVERSATION = {'会话', 'Conversation'}
 AUTHOR_PROFILE = {'查看作者主页', 'View author profile'}
@@ -111,7 +114,7 @@ def retry_outer_world(position):
 
     time.sleep(4)
     tap(retry)
-    find_control(OUTER_PAGE)
+    find_control(set(), OUTER_SECTION)
     capture('05-network-recovered')
     print('Android network retry passed: the requested outer-world page loaded after reconnection.')
 
@@ -129,7 +132,8 @@ def check_bottom_navigation():
     if drawer_signin[0] >= width / 2:
         raise RuntimeError('The rightward gesture did not open a left-side drawer.')
     capture('10-native-guest-drawer')
-    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    adb('shell', 'input', 'swipe', str(width * 56 // 100), y, str(width * 11 // 100), y, '320')
+    find_control(INNER_PAGE, timeout=18)
     tap(find_control(set(), 'rinspace-tab-search'))
     find_control(SEARCH_FIELD)
     find_control(TOPICS)
@@ -138,9 +142,10 @@ def check_bottom_navigation():
     tap(find_control(set(), 'rinspace-tab-notifications'))
     find_control(SIGN_IN)
     capture('14-mobile-notifications')
-    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    tap(find_control(set(), HOME_TAB))
+    find_control(INNER_PAGE)
     find_control(set(), 'rinspace-root-compose')
-    print('Right swipe opened the left guest drawer. Search and Notifications are reachable at the bottom. Android Back returned to Home.', flush=True)
+    print('The guest drawer opened to the right and closed to the left. Home returned from Notifications without switching worlds.', flush=True)
 
 
 def check_tablet_rail():
@@ -159,7 +164,7 @@ def check_tablet_rail():
         print('The wide display used the left navigation rail.', flush=True)
     finally:
         adb('shell', 'wm', 'density', override.group(1) if override else 'reset')
-    tap(find_control(set(), 'rinspace-tab-home'))
+    tap(find_control(set(), HOME_TAB))
 
 
 def check_installed_version(expected):
@@ -181,7 +186,8 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
         print('The signed Android APK upgraded the existing preview installation.', flush=True)
     adb('shell', 'am', 'start', '-W', '-n', f'{APP_ID}/.MainActivity')
     try:
-        position = find_control(OUTER_SWITCH)
+        find_control(INNER_PAGE)
+        position = find_control(set(), HOME_TAB)
         if check_native_inner:
             check_bottom_navigation()
             tap(find_control(ACCOUNT_DRAWER))
@@ -189,7 +195,7 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             find_control(CHECK_UPDATES)
             capture('11-native-app-updates')
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-            find_control(OUTER_SWITCH)
+            find_control(INNER_PAGE)
             post = find_control(set(), NATIVE_POST, retry_network=True)
             capture('01-inner')
             tap(post)
@@ -204,14 +210,14 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             capture('09-native-profile-replies')
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             find_control(set(), NATIVE_POST)
-            position = find_control(OUTER_SWITCH)
+            position = find_control(set(), HOME_TAB)
         else:
             capture('01-inner')
         if check_network_retry:
             retry_outer_world(position)
         else:
             tap(position)
-            find_control(OUTER_PAGE)
+            find_control(set(), OUTER_SECTION)
         capture('02-outer')
         if check_native_outer:
             card = find_control(set(), NATIVE_ARTICLE, retry_network=True)
@@ -220,7 +226,8 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             find_control(ARTICLE)
             find_control(set(), ARTICLE_BODY, retry_network=True)
             capture('07-native-article')
-            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            tap(find_control(set(), HOME_TAB))
+            find_control(set(), OUTER_SECTION)
             tap(find_control(ACCOUNT_DRAWER))
             find_control(SIGN_IN)
             tap(find_control(RECENT))
@@ -249,9 +256,25 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             capture('16-outer-search-discovery')
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             find_control(set(), NATIVE_ARTICLE)
-            print('Native outer article, draft restore and search destinations passed.', flush=True)
+            tap(find_control(set(), OUTER_SECTION))
+            tap(find_control(TAG_SECTION))
+            find_control(set(), 'rinspace-outer-list-tags')
+            tap(find_control(set(), HOME_TAB))
+            find_control(set(), NATIVE_ARTICLE)
+            tap(find_control(set(), OUTER_SECTION))
+            tap(find_control(BOOK_SECTION))
+            find_control(set(), 'rinspace-outer-list-books')
+            tap(find_control(set(), NATIVE_ARTICLE, retry_network=True))
+            find_control(set(), 'rinspace-native-book-title')
+            capture('18-native-book-detail')
+            tap(find_control(set(), 'rinspace-book-start'))
+            find_control(set(), 'rinspace-native-book-chapter')
+            capture('19-native-book-chapter')
+            tap(find_control(set(), HOME_TAB))
+            find_control(set(), NATIVE_ARTICLE)
+            print('The article, tags and book reader returned to the outer home. Native book details and chapter reading passed.', flush=True)
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-        find_control(OUTER_SWITCH)
+        find_control(INNER_PAGE)
         capture('03-inner-after-back')
         if check_native_inner:
             check_tablet_rail()

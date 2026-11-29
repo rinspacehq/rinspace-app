@@ -2,21 +2,27 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ComponentRef } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Modal, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { AppState, Image, Modal, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { StackNav } from '../inner/Screen';
 import { ApiError } from '../inner/api';
 import { Feedback, IconButton, t, usePalette } from '../inner/ui';
 import { readPublicCache, writePublicCache } from '../publicCache';
-import { contentUrl, outerDocument } from './api';
+import { contentUrl, fromSite, outerDocument, publicationPdfUrl, repositorySourceUrl } from './api';
 import type { PublicDocument } from './api';
 import { recordRecentArticle } from './RecentArticles';
 import { ArticleBody, articleHTML } from './ArticleBody';
+import { BookDetail } from './Book';
+import { Byline, PublicationLink, Taxonomy } from './PublicationHeader';
+import type { OpenTag } from './PublicationHeader';
 import { articleOutline, parseReadingPosition, positionAt, readingDestination, readingVersion } from './reading';
 import type { Heading, ReadingPosition } from './reading';
 
-export function Article({ id, navigation, onLink, accountId, edit, openOriginal }: { id: string; navigation: StackNav; onLink: (url: string) => void; openOriginal: (url: string) => void; accountId?: string; edit: (id: string) => void }) {
+export function Article({ id, navigation, onLink, accountId, edit, openOriginal, openTag }: {
+  id: string; navigation: StackNav; onLink: (url: string) => void; openOriginal: (url: string) => void;
+  accountId?: string; edit: (id: string) => void; openTag: OpenTag;
+}) {
   const [doc, setDoc] = useState<PublicDocument>();
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -27,6 +33,7 @@ export function Article({ id, navigation, onLink, accountId, edit, openOriginal 
     const abort = new AbortController();
     setLoading(true);
     setError(undefined);
+    setDoc(current => current?.id === id ? current : undefined);
     void (async () => {
       try {
         const cached = await readPublicCache<PublicDocument>(cacheKey);
@@ -53,16 +60,22 @@ export function Article({ id, navigation, onLink, accountId, edit, openOriginal 
   }, [attempt, cacheKey, id]);
 
   useEffect(() => { if (doc) recordRecentArticle(doc); }, [doc]);
+  useLayoutEffect(() => {
+    if (doc) navigation.setOptions({ title: doc.type === 'book' ? t('书籍', 'Book') : t('阅读', 'Read') });
+  }, [doc?.type, navigation]);
 
   const retry = () => setAttempt(previous => previous + 1);
   if (!doc) return <Feedback loading={loading} message={loading ? undefined : error === 404 ? t('找不到这篇内容', 'Content unavailable') : t('暂时无法打开内容', 'Couldn’t open content')}
     retry={!loading && error !== 404 ? retry : undefined} />;
 
-  return <ArticleReader key={doc.id} navigation={navigation} doc={doc} accountId={accountId} edit={edit} onLink={onLink} openOriginal={openOriginal}
+  if (doc.type === 'book') return <BookDetail key={doc.id} doc={doc} onLink={onLink} openTag={openTag} openOriginal={openOriginal}
+    open={chapter => navigation.push('BookReader', { id: doc.id, chapter })} loading={loading} refresh={retry} savedCopy={error !== undefined} />;
+
+  return <ArticleReader key={doc.id} navigation={navigation} doc={doc} accountId={accountId} edit={edit} onLink={onLink} openOriginal={openOriginal} openTag={openTag}
     retry={retry} loading={loading} savedCopy={error !== undefined} />;
 }
 
-function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, accountId, edit, openOriginal }: {
+function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, accountId, edit, openOriginal, openTag }: {
   openOriginal: (url: string) => void;
   navigation: StackNav;
   doc: PublicDocument;
@@ -72,9 +85,11 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
   onLink: (url: string) => void;
   accountId?: string;
   edit: (id: string) => void;
+  openTag: OpenTag;
 }) {
   const palette = usePalette();
   const [directory, setDirectory] = useState(false);
+  const [failedCover, setFailedCover] = useState<string>();
   const html = useMemo(() => doc.body ? articleHTML(doc.body) : '', [doc.body]);
   const outline = useMemo(() => articleOutline(html), [html]);
   const version = useMemo(() => readingVersion(html, doc.publicVersion), [doc.publicVersion, html]);
@@ -203,7 +218,14 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
     return () => navigation.setOptions({ headerRight: undefined });
   }, [hasHeadings, navigation]);
 
-  const date = doc.publishedAt?.slice(0, 10);
+  const pdf = publicationPdfUrl(doc);
+  const source = repositorySourceUrl(doc);
+  const cover = doc.coverUrl ? fromSite(doc.coverUrl) : undefined;
+  const number = (value?: number) => new Intl.NumberFormat().format(value ?? 0);
+  const stats = t(
+    `${number(doc.readCount)} 次阅读 · ${number(doc.commentCount)} 条评论 · ${number(doc.favoriteCount)} 次收藏 · ${number(doc.shareCount)} 次转发`,
+    `${number(doc.readCount)} views · ${number(doc.commentCount)} comments · ${number(doc.favoriteCount)} saves · ${number(doc.shareCount)} shares`,
+  );
   const firstLevel = outline.headings.reduce((min, heading) => Math.min(min, heading.level), 6);
 
   return <>
@@ -220,27 +242,40 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
         offset.current = y;
       }}
       onScrollEndDrag={flush} onMomentumScrollEnd={flush} scrollEventThrottle={48}
-      style={{ backgroundColor: palette.surface }} contentContainerStyle={styles.container}>
-      <View ref={article} collapsable={false} style={styles.page}>
-        <View style={styles.meta}>
-          <Text style={{ flex: 1, color: palette.secondary }}>{[doc.author, date].filter(Boolean).join(' · ')}</Text>
+      style={{ backgroundColor: palette.background }} contentContainerStyle={styles.container}>
+      <View ref={article} collapsable={false} style={[styles.page, { backgroundColor: palette.surface, borderColor: palette.line }]}>
+        <Taxonomy doc={doc} openTag={openTag}>
           {accountId && accountId === doc.authorUid && doc.editor === 'markdown' &&
             <IconButton name="edit-2" label={t('编辑文章', 'Edit article')} onPress={() => edit(doc.id)} />}
           <IconButton name="share" label={t('分享', 'Share')} onPress={() => {
             void Share.share({ message: `${doc.title}\n${contentUrl(doc)}` }).catch(() => undefined);
           }} />
+        </Taxonomy>
+        {cover && failedCover !== cover && <Image source={{ uri: cover }} onError={() => setFailedCover(cover)}
+          resizeMode="cover" style={[styles.cover, { backgroundColor: palette.background }]} />}
+        <Text testID="rinspace-native-article-body" accessibilityRole="header" style={[styles.title, { color: palette.accent }]}>{doc.title}</Text>
+        <View style={[styles.byline, { borderColor: palette.line }]}>
+          <Byline doc={doc} onLink={onLink} showDate />
+          {doc.type !== 'announcement' && <Pressable accessibilityRole="link" onPress={() => openOriginal(`${contentUrl(doc)}#comments`)}>
+            <Text style={[styles.stats, { color: palette.secondary }]}>{stats}</Text>
+          </Pressable>}
         </View>
-        <Text testID="rinspace-native-article-body" accessibilityRole="header" style={[styles.title, { color: palette.text }]}>{doc.title}</Text>
-        {doc.tags?.length ? <Text style={[styles.tags, { color: palette.accent }]}>{doc.tags.join(' · ')}</Text> : null}
         {outline.hasTextFormulas && <View style={[styles.formulaNotice, { backgroundColor: palette.background, borderColor: palette.line }]}>
           <Text style={{ color: palette.secondary, flex: 1 }}>{t('公式显示为 LaTeX', 'Formulas shown as LaTeX')}</Text>
-          <Pressable accessibilityRole="button" onPress={() => openOriginal(contentUrl(doc))} style={styles.webLink}>
+          <Pressable accessibilityRole="button" onPress={() => openOriginal(pdf ?? contentUrl(doc))} style={styles.webLink}>
             <Text style={{ color: palette.accent, fontWeight: '600' }}>{t('查看排版原文', 'View formatted article')}</Text>
           </Pressable>
         </View>}
         {savedCopy && <Feedback message={t('暂时无法更新，正在看本机副本', 'Couldn’t update. Showing the saved copy.')} retry={retry} />}
         {html ? <ArticleBody html={outline.html} onLink={onLink} onHeading={onHeading} onAnchor={anchor} /> :
           <Feedback message={doc.excerpt || t('这篇内容暂无可显示的正文', 'The article text is unavailable')} />}
+        {(source || pdf || doc.type !== 'announcement') && <View style={styles.information}>
+          <Text accessibilityRole="header" style={[styles.informationTitle, { color: palette.text }]}>{t('文章信息', 'Article information')}</Text>
+          {source && <PublicationLink title={t('Gitea 源码', 'Gitea source')} icon="code" onPress={() => onLink(source)} />}
+          {pdf && <PublicationLink title={t('查看 PDF', 'View PDF')} icon="file-text" onPress={() => openOriginal(pdf)} />}
+          {doc.type !== 'announcement' && <PublicationLink title={t('查看评论', 'View comments')} icon="message-square"
+            onPress={() => openOriginal(`${contentUrl(doc)}#comments`)} />}
+        </View>}
       </View>
     </ScrollView>
     <Modal visible={directory} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setDirectory(false)}>
@@ -262,11 +297,14 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
 }
 
 const styles = StyleSheet.create({
-  container: { alignItems: 'center', paddingHorizontal: 16, paddingBottom: 36 },
-  page: { width: '100%', maxWidth: 720, gap: 14, paddingTop: 10 },
-  meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  container: { alignItems: 'center', paddingHorizontal: 10, paddingTop: 12, paddingBottom: 26 },
+  page: { width: '100%', maxWidth: 742, gap: 12, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, padding: 15 },
   title: { fontSize: 27, lineHeight: 35, fontWeight: '700' },
-  tags: { marginBottom: 4, lineHeight: 20 },
+  cover: { width: '100%', aspectRatio: 1.9, borderRadius: 8 },
+  byline: { paddingBottom: 13, borderBottomWidth: StyleSheet.hairlineWidth, gap: 4 },
+  stats: { fontSize: 13, lineHeight: 19 },
+  information: { gap: 4, marginTop: 10 },
+  informationTitle: { fontSize: 17, fontWeight: '700', marginBottom: 4 },
   formulaNotice: { gap: 8, paddingHorizontal: 10, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
     borderWidth: StyleSheet.hairlineWidth, borderRadius: 8 },
   webLink: { minHeight: 44, justifyContent: 'center' },

@@ -28,7 +28,7 @@ npm run ios
 
 ## Android 更新与发布
 
-Android App 启动或回到前台后会定期从芥子环官网检查更新。官网不可达时可通过 GitHub Release 检查。访客和已登录用户也可以在左侧栏打开「关于 App」，手动检查和下载。预览版会检查签名预览和正式版。正式版只接收正式发行。更新核对版本号、APK 摘要和签名来源，通过系统浏览器下载，由 Android 安装器完成签名验证和覆盖安装。
+Android App 启动或回到前台后会定期从芥子环官网检查更新。官网不可达时可通过 GitHub Release 检查。发现新版本时会在首页提醒，用户可以下载、稍后处理或跳过该版本。跳过后，下一个版本才会自动提醒。访客和已登录用户也可以在左侧栏打开「关于 App」，手动检查和下载。预览版会检查签名预览和正式版。正式版只接收正式发行。更新核对版本号、APK 摘要和签名来源，通过系统浏览器下载，由 Android 安装器完成签名验证和覆盖安装。
 
 主线检查和手动工作流都能生成供开发验证的 APK。正式版本在真机完成窄屏页面和安装升级验收后，通过 `Android APK` 工作流从 `main` 发布。勾选 `publish` 时，工作流使用 `android-release` 环境中的 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD`。签名证书须与上一正式版一致。
 

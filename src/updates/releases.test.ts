@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { androidSigner, androidUpdate, findCandidate, releasePage } from './releases.ts';
+import { androidSigner, androidUpdate, findCandidate, releasePage, shouldPromptForUpdate } from './releases.ts';
 
 const sha256 = '1'.repeat(64);
+
+test('a skipped release stays quiet while the next build can warn again', () => {
+  assert.equal(shouldPromptForUpdate(6, null), true);
+  assert.equal(shouldPromptForUpdate(6, '6'), false);
+  assert.equal(shouldPromptForUpdate(5, '6'), false);
+  assert.equal(shouldPromptForUpdate(7, '6'), true);
+  assert.equal(shouldPromptForUpdate(6, 'invalid'), true);
+});
 function release(tag: string, prerelease = false) {
   const version = tag.slice(1).split('-')[0];
   return {

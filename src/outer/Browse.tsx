@@ -79,7 +79,7 @@ export function Browse({ kind, tagId, open, openTag, leading, discovery }: {
   }
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1 }} testID={`rinspace-outer-list-${kind}`}>
       {search && <View style={styles.searchBar}>
         {leading}
         <TextInput style={[styles.search, { color: palette.text, borderColor: palette.line, backgroundColor: palette.surface }]}

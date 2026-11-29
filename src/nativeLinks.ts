@@ -2,6 +2,7 @@ import { siteOrigin } from './navigation.ts';
 
 export type NativeTarget =
   | { screen: 'Article'; id: string }
+  | { screen: 'BookReader'; id: string; chapter?: string }
   | { screen: 'Thread'; id: string }
   | { screen: 'Profile'; acct: string }
   | { screen: 'InnerTopic'; name: string }
@@ -14,6 +15,11 @@ export function nativeTarget(raw: string): NativeTarget | undefined {
     const { pathname } = url;
     const post = /^\/p\/([1-9]\d{0,19})(?:\/[^/]+)?\/?$/.exec(pathname);
     if (post) return { screen: 'Thread', id: post[1] };
+    const book = /^\/books\/([1-9]\d{0,19})\/read(?:\/[^/]+)?\/?$/.exec(pathname);
+    if (book) {
+      const chapter = url.hash ? decodeURIComponent(url.hash.slice(1)) : undefined;
+      return chapter && chapter.length <= 200 ? { screen: 'BookReader', id: book[1], chapter } : { screen: 'BookReader', id: book[1] };
+    }
     const article = /^\/(?:a|books|announcements|questions|discussions)\/([1-9]\d{0,19})(?:\/[^/]+)?\/?$/.exec(pathname);
     if (article) return { screen: 'Article', id: article[1] };
     if (url.searchParams.get('world') === 'inner') {
