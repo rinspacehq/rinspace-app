@@ -1,4 +1,6 @@
 export const releaseRepository = 'rinspacehq/rinspace-app';
+export const androidDownloadPage = 'https://rinspace.com/download';
+export const androidMirror = 'https://rinspace.com/download/android';
 export const releasePage = `https://github.com/${releaseRepository}/releases`;
 export const androidSigner = '3bab2ee7dc1d11c28c004434cae4d457ab52dcbfff0e63bf1fce4f9f433de726';
 
@@ -44,7 +46,7 @@ export function findCandidate(releases: unknown, installedVersion: string, previ
   return candidates.sort((a, b) => compareVersions(b.version, a.version))[0];
 }
 
-export function androidUpdate(candidate: Candidate, metadata: unknown, installedCode: number): AndroidUpdate {
+export function androidUpdate(candidate: Omit<Candidate, 'provenance'>, metadata: unknown, installedCode: number): AndroidUpdate {
   if (!object(metadata) || metadata.version !== candidate.version || metadata.asset !== candidate.apk.name
     || typeof metadata.source !== 'string' || !/^[a-f0-9]{40}$/.test(metadata.source)
     || typeof metadata.versionCode !== 'number' || !Number.isSafeInteger(metadata.versionCode) || metadata.versionCode <= installedCode
@@ -56,4 +58,33 @@ export function androidUpdate(candidate: Candidate, metadata: unknown, installed
     version: candidate.version, versionCode: metadata.versionCode, download: candidate.apk.browser_download_url,
     size: candidate.apk.size, details: `${releasePage}/tag/${candidate.tag}`,
   };
+}
+
+export function mirrorUpdate(index: unknown, installedVersion: string, installedCode: number, previews: boolean): AndroidUpdate | undefined {
+  if (!object(index) || index.schemaVersion !== 1 || !Array.isArray(index.releases) ||
+    index.releases.length < 1 || index.releases.length > 12) throw new Error('Invalid Android mirror index');
+
+  const updates: AndroidUpdate[] = [];
+  for (const item of index.releases) {
+    if (!object(item) || item.packageName !== 'com.rinspace.app' || typeof item.tag !== 'string' ||
+      typeof item.prerelease !== 'boolean' || typeof item.size !== 'number' || !Number.isSafeInteger(item.size) ||
+      item.size < 1 || item.size > 300 * 1024 * 1024 || typeof item.sha256 !== 'string') {
+      throw new Error('Invalid Android mirror release');
+    }
+    const [, version] = tagPattern.exec(item.tag) ?? [];
+    if (!version || item.prerelease !== item.tag.includes('-preview.')) throw new Error('Invalid Android mirror tag');
+    const name = `rinspace-app-${version}.apk`;
+    const update = androidUpdate({
+      tag: item.tag,
+      version,
+      apk: {
+        name, size: item.size, digest: `sha256:${item.sha256}`,
+        browser_download_url: `${androidMirror}/releases/${item.tag}/${name}`,
+      },
+    }, item, 0);
+    if ((previews || !item.prerelease) && update.versionCode > installedCode && compareVersions(version, installedVersion) > 0) {
+      updates.push(update);
+    }
+  }
+  return updates.sort((a, b) => b.versionCode - a.versionCode)[0];
 }
