@@ -1,5 +1,5 @@
 import { secureUrl } from './api.ts';
-import type { Attachment } from './api.ts';
+import type { Attachment, AttachmentDimensions } from './api.ts';
 
 export interface PostPhoto {
   id: string;
@@ -15,6 +15,33 @@ type Point = { x: number; y: number };
 export type PhotoTransform = Point & { scale: number };
 
 export const fittedTransform: PhotoTransform = { x: 0, y: 0, scale: 1 };
+export const mediaGap = 4;
+
+export function imageAspect(dimensions?: AttachmentDimensions) {
+  const { width, height, aspect } = dimensions ?? {};
+  const ratio = width && height && width > 0 && height > 0 ? width / height : aspect;
+  return typeof ratio === 'number' && Number.isFinite(ratio) && ratio > 0 ? ratio : undefined;
+}
+
+export function mediaRows(aspects: number[], width: number): Size[][] {
+  const rows: Size[][] = [];
+  for (let start = 0; start < aspects.length;) {
+    const remaining = aspects.length - start;
+    let count = remaining === 3 ? 3 : Math.min(2, remaining);
+    for (; count > 0; count--) {
+      const ratios = aspects.slice(start, start + count);
+      const rowWidth = width - (count - 1) * mediaGap;
+      const height = Math.min(324, rowWidth / ratios.reduce((sum, ratio) => sum + ratio, 0));
+      const row = ratios.map(ratio => ({ width: height * ratio, height }));
+      if (count === 1 || (height >= 76 && row.every(tile => tile.width >= 52))) {
+        rows.push(row);
+        break;
+      }
+    }
+    start += count;
+  }
+  return rows;
+}
 
 export function postPhotos(attachments: Attachment[]) {
   const photos: PostPhoto[] = [];
@@ -23,12 +50,10 @@ export function postPhotos(attachments: Attachment[]) {
     if (attachment.type !== 'image' || ids.has(attachment.id)) continue;
     const uri = secureUrl(attachment.url);
     if (!uri) continue;
-    const original = attachment.meta?.original;
-    const aspect = original?.width && original.height ? original.width / original.height : original?.aspect;
     photos.push({
       id: attachment.id, uri, preview: secureUrl(attachment.preview_url),
       description: attachment.description?.trim() || undefined,
-      aspect: typeof aspect === 'number' && Number.isFinite(aspect) && aspect > 0 ? aspect : undefined,
+      aspect: imageAspect(attachment.meta?.original) ?? imageAspect(attachment.meta?.small),
     });
     ids.add(attachment.id);
   }

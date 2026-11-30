@@ -10,12 +10,12 @@ import { usePalette } from './ui';
 
 type HtmlNode = ReturnType<typeof parseDocument>['children'][number];
 
-function renderNode(node: HtmlNode, key: string, onLink: (url: string) => void, accent: string, world: 'inner' | 'outer'): ReactNode {
+function renderNode(node: HtmlNode, key: string, onLink: (url: string) => void, accent: string, world: 'inner' | 'outer', last: boolean): ReactNode {
   if (node.type === 'text') return node.data;
   if (node.type !== 'tag') return null;
   if (node.name === 'br') return '\n';
   if ((node.attribs.class ?? '').split(' ').includes('invisible')) return null;
-  const children = node.children.map((child, index) => renderNode(child, `${key}.${index}`, onLink, accent, world));
+  const children = node.children.map((child, index) => renderNode(child, `${key}.${index}`, onLink, accent, world, last && index === node.children.length - 1));
   if (node.name === 'a') {
     const url = secureUrl(node.attribs.href);
     if (url) {
@@ -33,13 +33,13 @@ function renderNode(node: HtmlNode, key: string, onLink: (url: string) => void, 
     }
     return node.attribs.alt ?? '';
   }
-  return <Text key={key}>{children}{node.name === 'p' || node.name === 'li' || node.name === 'blockquote' ? '\n' : ''}</Text>;
+  return <Text key={key}>{children}{!last && (node.name === 'p' || node.name === 'li' || node.name === 'blockquote') ? '\n' : ''}</Text>;
 }
 
 export function PostText({ html, onLink, world = 'inner', style, ...props }: TextProps & { html: string; onLink: (url: string) => void; world?: 'inner' | 'outer' }) {
   const palette = usePalette();
-  const nodes = useMemo(() => parseDocument(html).children, [html]);
+  const nodes = useMemo(() => parseDocument(html.trim()).children, [html]);
   return <Text {...props} style={[{ color: palette.text }, style]}>
-    {nodes.map((node, index) => renderNode(node, String(index), onLink, palette.accent, world))}
+    {nodes.map((node, index) => renderNode(node, String(index), onLink, palette.accent, world, index === nodes.length - 1))}
   </Text>;
 }

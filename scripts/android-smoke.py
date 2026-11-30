@@ -49,12 +49,19 @@ def capture(name):
     (OUTPUT / f'{name}.png').write_bytes(adb('exec-out', 'screencap', '-p'))
 
 
-def center_of(node):
+def bounds_of(node):
     bounds = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.get('bounds', ''))
     if bounds:
         left, top, right, bottom = map(int, bounds.groups())
         if right > left and bottom > top:
-            return (left + right) // 2, (top + bottom) // 2
+            return left, top, right, bottom
+    return None
+
+
+def center_of(node):
+    if bounds := bounds_of(node):
+        left, top, right, bottom = bounds
+        return (left + right) // 2, (top + bottom) // 2
     return None
 
 
@@ -204,11 +211,21 @@ def check_inner_conversations():
 
 def check_inner_photos():
     original_post = '117500807061398108'
+    landscape = 'rinspace-open-photo-117500800035093674'
+    portrait = 'rinspace-open-photo-117500802150067062'
     open_publication(f'/p/{original_post}')
-    find_control(set(), 'rinspace-open-photo-117500800035093674', timeout=45)
-    find_control(set(), 'rinspace-open-photo-117500802150067062', timeout=45)
+    find_control(set(), landscape, timeout=45)
+    portrait_center = find_control(set(), portrait, timeout=45)
+    tiles = {node.get('resource-id', '').split('/')[-1]: bounds_of(node)
+             for node in ET.parse(OUTPUT / 'last-window.xml').iter('node')}
+    left, top, right, bottom = tiles[landscape]
+    second_left, second_top, second_right, second_bottom = tiles[portrait]
+    if (second_left <= right or abs(top - second_top) > 2 or abs(bottom - second_bottom) > 2 or
+            abs((right - left) / (bottom - top) - 4 / 3) > 0.03 or
+            abs((second_right - second_left) / (second_bottom - second_top) - 3 / 4) > 0.03):
+        raise RuntimeError(f'Expected aligned previews measuring 4:3 and 3:4, got {tiles[landscape]} and {tiles[portrait]}.')
     capture('37-native-complete-photo-previews')
-    tap(find_control(set(), 'rinspace-open-photo-117500802150067062', timeout=45))
+    tap(portrait_center)
     find_control({'2 / 2'}, timeout=25)
     find_control(set(), 'rinspace-photo-zoom', timeout=55)
     capture('34-native-photo-album')

@@ -20,13 +20,15 @@ export interface Account {
   source?: { privacy: 'public' | 'unlisted' | 'private' | 'direct' };
 }
 
+export type AttachmentDimensions = { width?: number; height?: number; aspect?: number };
+
 export interface Attachment {
   id: string;
   type: string;
   url: string | null;
   preview_url: string | null;
   description: string | null;
-  meta?: { original?: { width?: number; height?: number; aspect?: number } };
+  meta?: { original?: AttachmentDimensions; small?: AttachmentDimensions };
 }
 
 export interface Poll {
