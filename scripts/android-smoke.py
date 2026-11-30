@@ -202,6 +202,42 @@ def check_inner_conversations():
     print('Android displayed poll results, linked the thread parent, opened a quote, and browsed following and followers.', flush=True)
 
 
+def check_inner_photos():
+    original_post = '117500807061398108'
+    open_publication(f'/p/{original_post}')
+    tap(find_control(set(), 'rinspace-open-photo-117500802150067062', timeout=45))
+    find_control({'2 / 2'}, timeout=25)
+    find_control(set(), 'rinspace-photo-zoom', timeout=55)
+    capture('34-native-photo-album')
+    width, height = screen_size()
+    y = str(height * 44 // 100)
+    adb('shell', 'input', 'swipe', str(width * 25 // 100), y, str(width * 83 // 100), y, '300')
+    find_control({'1 / 2'}, timeout=25)
+    tap(find_control(set(), 'rinspace-photo-zoom', timeout=55))
+    find_control(set(), 'rinspace-photo-reset-zoom', timeout=20)
+    adb('shell', 'input', 'swipe', str(width * 78 // 100), y, str(width * 22 // 100), y, '320')
+    find_control({'1 / 2'}, timeout=15)
+    capture('35-native-photo-zoom')
+    tap(find_control(set(), 'rinspace-photo-reset-zoom'))
+    tap(find_control({'下一张', 'Next image'}))
+    find_control({'2 / 2'}, timeout=25)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    find_control(set(), f'rinspace-current-status-{original_post}')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+
+    open_publication('/p/117360314370162338')
+    tap(find_control(set(), 'rinspace-open-photo-117360307428272539', timeout=45))
+    tap(find_control(set(), 'rinspace-photo-description'))
+    find_control({'图片描述', 'Image description'}, timeout=25)
+    capture('36-native-photo-description')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    find_control(set(), 'rinspace-photo-gallery')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    find_control(set(), INNER_PAGE)
+    print('Android opened the selected photo, swiped through the album, zoomed and read the image description.', flush=True)
+
+
 def check_tablet_rail():
     original = adb('shell', 'wm', 'density').decode()
     override = re.search(r'Override density: (\d+)', original)
@@ -269,6 +305,7 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             find_control(set(), NATIVE_POST)
             check_inner_conversations()
+            check_inner_photos()
             position = find_control(set(), HOME_TAB)
         else:
             capture('01-inner')

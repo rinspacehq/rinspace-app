@@ -26,6 +26,7 @@ export interface Attachment {
   url: string | null;
   preview_url: string | null;
   description: string | null;
+  meta?: { original?: { width?: number; height?: number; aspect?: number } };
 }
 
 export interface Poll {

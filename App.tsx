@@ -5,7 +5,7 @@ import { DarkTheme, DefaultTheme, NavigationContainer, useNavigationContainerRef
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
@@ -23,6 +23,7 @@ import type { Routes, StackNav } from './src/inner/Screen';
 import { AccountConnections } from './src/inner/AccountConnections';
 import { Profile, Topic } from './src/inner/Profile';
 import { Thread } from './src/inner/Thread';
+import { PhotoGallery } from './src/inner/PhotoGallery';
 import { Bookmarks } from './src/inner/Bookmarks';
 import { listenToReplies } from './src/inner/replyPush';
 import { nativeTarget } from './src/nativeLinks';
@@ -351,7 +352,7 @@ function Navigation() {
         <Stack.Screen name="Bookmarks" options={{ title: t('收藏', 'Bookmarks') }}>
           {({ navigation }) => auth.session ? <Bookmarks key={auth.session.account.id} token={auth.session.token} accountId={auth.session.account.id}
             open={id => navigation.push('Thread', { id })} reply={status => openComposer(navigation, auth, status)}
-            link={url => openLink(navigation, url)} photo={(url, description) => navigation.push('Photo', { url, description })} /> :
+            link={url => openLink(navigation, url)} photos={(photos, selectedId) => navigation.push('Photos', { photos, selectedId })} /> :
             <Feedback message={t('请先登录', 'Sign in first')} />}
         </Stack.Screen>
         <Stack.Screen name="Profile" options={{ title: t('个人主页', 'Profile') }}>
@@ -372,7 +373,7 @@ function Navigation() {
           {({ navigation, route }) => <Thread id={route.params.id} token={auth.session?.token} accountId={auth.session?.account.id}
             requireAccount={() => signIn(auth)}
             open={id => navigation.push('Thread', { id })} reply={status => openComposer(navigation, auth, status)}
-            link={url => openLink(navigation, url)} photo={(url, description) => navigation.push('Photo', { url, description })}
+            link={url => openLink(navigation, url)} photos={(photos, selectedId) => navigation.push('Photos', { photos, selectedId })}
             posted={currentPost?.parent === route.params.id ? currentPost.status : undefined} />}
         </Stack.Screen>
         <Stack.Screen name="Compose" options={({ route }) => ({ title: route.params.reply ? t('回复', 'Reply') : t('发推文', 'New post') })}>
@@ -384,11 +385,10 @@ function Navigation() {
             }} /> : <Feedback loading={auth.busy === 'login'} message={t('登录后继续', 'Sign in to continue')}
             retry={auth.busy ? undefined : () => signIn(auth)} />}
         </Stack.Screen>
-        <Stack.Screen name="Photo" options={{ title: t('图片', 'Photo') }}>
-          {({ route }) => <SafeAreaView style={styles.photo} edges={['bottom', 'left', 'right']}>
-            <Image style={styles.screen} resizeMode="contain" source={{ uri: route.params.url }}
-              accessibilityLabel={route.params.description ?? t('推文图片', 'Post image')} />
-          </SafeAreaView>}
+        <Stack.Screen name="Photos" options={{ title: t('图片', 'Photos'),
+          headerStyle: { backgroundColor: '#101418' }, headerTintColor: '#f5f7fa', headerShadowVisible: false,
+        }}>
+          {({ route }) => <PhotoGallery {...route.params} />}
         </Stack.Screen>
         <Stack.Screen name="Web" options={{ title: t('芥子环', 'Rinspace') }}>
           {({ navigation, route }) => <RinspaceSite initialUrl={route.params.url} onInner={() => { chooseWorld('inner'); selectTab('home'); navigation.popToTop(); }} />}
@@ -408,7 +408,6 @@ export default function App() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  photo: { flex: 1, backgroundColor: '#121212' },
   light: { backgroundColor: '#ffffff' },
   dark: { backgroundColor: '#121212' },
   darkText: { color: '#151515' },

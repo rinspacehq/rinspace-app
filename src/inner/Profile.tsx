@@ -36,7 +36,7 @@ function SocialTimeline({ auth, navigation, onLink, feed, active = true, header 
     onOpen={id => navigation.push('Thread', { id })}
     onReply={status => openComposer(navigation, auth, status)}
     onLink={onLink}
-    onPhoto={(url, description) => navigation.push('Photo', { url, description })}
+    onPhotos={(photos, selectedId) => navigation.push('Photos', { photos, selectedId })}
     requireAccount={() => signIn(auth)}
     reauthenticate={() => signIn(auth)} />;
 }

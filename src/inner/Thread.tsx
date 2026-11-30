@@ -3,6 +3,7 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { ApiError, request, statusPath } from './api';
 import type { Status } from './api';
+import type { OpenPhotos } from './photos';
 import { conversationRows } from './conversation';
 import type { ConversationContext } from './conversation';
 import { Post } from './Post';
@@ -10,7 +11,7 @@ import { Action, Feedback, t, usePalette } from './ui';
 
 const emptyContext: ConversationContext = { ancestors: [], descendants: [] };
 
-export function Thread({ id, token, accountId, requireAccount, reply, open, link, photo, posted }: {
+export function Thread({ id, token, accountId, requireAccount, reply, open, link, photos, posted }: {
   id: string;
   token?: string;
   accountId?: string;
@@ -18,7 +19,7 @@ export function Thread({ id, token, accountId, requireAccount, reply, open, link
   reply: (status: Status) => void;
   open: (id: string) => void;
   link: (url: string) => void;
-  photo: (url: string, description?: string) => void;
+  photos: OpenPhotos;
   posted?: Status;
 }) {
   const palette = usePalette();
@@ -72,7 +73,7 @@ export function Thread({ id, token, accountId, requireAccount, reply, open, link
           {t('回复', 'Reply to')} @{parent.account.acct}
         </Text>}
         {current && <View testID="rinspace-thread-focused" style={[styles.marker, { backgroundColor: palette.accent }]} />}
-        <Post item={post} detail={current} onOpen={open} onReply={reply} onLink={link} onPhoto={photo}
+        <Post item={post} detail={current} onOpen={open} onReply={reply} onLink={link} onPhotos={photos}
           token={token} accountId={accountId} requireAccount={requireAccount} />
       </View>;
     }}

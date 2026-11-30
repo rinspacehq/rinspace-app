@@ -5,6 +5,8 @@ import Svg, { Polygon } from 'react-native-svg';
 
 import { secureUrl, statusContent } from './api';
 import type { Status } from './api';
+import { postPhotos } from './photos';
+import type { OpenPhotos } from './photos';
 import { t, usePalette } from './ui';
 import { siteOrigin } from '../navigation';
 import { PollCard } from './PollCard';
@@ -13,12 +15,12 @@ import { useReactions } from './useReactions';
 
 const timestamp = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
-export function Post({ item, onOpen, onReply, onLink, onPhoto, detail, token, accountId, requireAccount }: {
+export function Post({ item, onOpen, onReply, onLink, onPhotos, detail, token, accountId, requireAccount }: {
   item: Status;
   onOpen?: (id: string) => void;
   onReply: (status: Status) => void;
   onLink: (url: string) => void;
-  onPhoto: (url: string, description?: string) => void;
+  onPhotos: OpenPhotos;
   detail?: boolean;
   token?: string;
   accountId?: string;
@@ -38,6 +40,7 @@ export function Post({ item, onOpen, onReply, onLink, onPhoto, detail, token, ac
   const quote = status.quote?.quoted_status;
   const quotedContent = quote?.spoiler_text || (!quote?.sensitive ? quote?.content : undefined);
   const date = timestamp.format(new Date(status.created_at));
+  const photos = status.sensitive && !showMedia ? [] : postPhotos(status.media_attachments);
   const shareUrl = status.visibility === 'public' || status.visibility === 'unlisted' ? `${siteOrigin}/p/${status.id}` : undefined;
   function react(action: 'favourite' | 'reblog' | 'bookmark') {
     if (!token) {
@@ -98,15 +101,21 @@ export function Post({ item, onOpen, onReply, onLink, onPhoto, detail, token, ac
               </Pressable>
             ) : (
               <View style={status.media_attachments.length ? styles.media : undefined}>
-                {status.media_attachments.map(media => {
-                  const thumb = secureUrl(media.preview_url ?? media.url);
+                {status.media_attachments.map((media, index) => {
+                  const thumb = secureUrl(media.preview_url) ?? secureUrl(media.url);
                   const original = secureUrl(media.url);
                   if (!original) return null;
+                  const isPhoto = media.type === 'image';
+                  const singlePhoto = status.media_attachments.length === 1 && photos[0];
+                  const label = isPhoto ? t(`打开第 ${index + 1} 张图片`, `Open image ${index + 1}`) : t('打开媒体', 'Open media');
                   return (
                     <Pressable key={media.id} accessibilityRole="button"
-                      accessibilityLabel={media.description || t('打开媒体', 'Open media')}
-                      onPress={() => media.type === 'image' ? onPhoto(original, media.description ?? undefined) : onLink(original)}
-                      style={[styles.mediaTile, { backgroundColor: palette.background }]}>
+                      accessibilityLabel={media.description ? `${label} · ${media.description}` : label}
+                      testID={isPhoto ? `rinspace-open-photo-${media.id}` : undefined}
+                      onPress={() => isPhoto ? onPhotos(photos, media.id) : onLink(original)}
+                      style={[styles.mediaTile, { backgroundColor: palette.background }, singlePhoto && {
+                        height: undefined, flexBasis: '100%', aspectRatio: Math.max(1.2, Math.min(2.2, singlePhoto.aspect ?? 1.7)),
+                      }]}>
                       {thumb ? <Image resizeMode="cover" source={{ uri: thumb }} style={StyleSheet.absoluteFill} /> : null}
                       {media.type !== 'image' && <Feather name="play-circle" size={30} color="#fff" />}
                     </Pressable>

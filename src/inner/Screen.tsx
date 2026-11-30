@@ -7,6 +7,7 @@ import type { AccountConnection, Feed, Status } from './api';
 import type { InnerSession } from './auth';
 import type { BrowseKind } from '../outer/Browse';
 import type { CommentTarget } from '../outer/commentApi';
+import type { PostPhoto } from './photos';
 import type { ReplyTarget } from './Compose';
 import { Timeline } from './Timeline';
 import { t, usePalette } from './ui';
@@ -29,7 +30,7 @@ export type Routes = {
   Thread: { id: string };
   Compose: { reply?: ReplyTarget };
   Web: { url: string };
-  Photo: { url: string; description?: string };
+  Photos: { photos: PostPhoto[]; selectedId: string };
 };
 
 export type StackNav = NativeStackScreenProps<Routes, 'Inner'>['navigation'];
@@ -95,7 +96,7 @@ export function InnerScreen({ navigation, auth, onLink, posted, visible, account
             onOpen={id => navigation.push('Thread', { id })}
             onReply={status => openComposer(navigation, auth, status)}
             onLink={onLink}
-            onPhoto={(url, description) => navigation.push('Photo', { url, description })}
+            onPhotos={(photos, selectedId) => navigation.push('Photos', { photos, selectedId })}
             posted={posted}
             accountId={account?.id}
             requireAccount={() => signIn(auth)}

@@ -5,10 +5,11 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { readPublicCache, writePublicCache } from '../publicCache';
 import { ApiError, mergeStatuses, timeline } from './api';
 import type { StatusFeed, Status } from './api';
+import type { OpenPhotos } from './photos';
 import { Post } from './Post';
 import { Feedback, t, usePalette } from './ui';
 
-export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto, posted, accountId, requireAccount, reauthenticate, header, bottomSpace }: {
+export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhotos, posted, accountId, requireAccount, reauthenticate, header, bottomSpace }: {
   active: boolean;
   header?: ReactElement;
   bottomSpace?: number;
@@ -17,7 +18,7 @@ export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto
   onOpen: (id: string) => void;
   onReply: (status: Status) => void;
   onLink: (url: string) => void;
-  onPhoto: (url: string, description?: string) => void;
+  onPhotos: OpenPhotos;
   posted?: Status;
   accountId?: string;
   requireAccount: () => void;
@@ -99,7 +100,7 @@ export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto
         contentContainerStyle={bottomSpace ? { paddingBottom: bottomSpace } : undefined}
         ListHeaderComponent={header}
         keyExtractor={item => item.id}
-        renderItem={({ item }) => <Post item={item} onOpen={onOpen} onReply={onReply} onLink={onLink} onPhoto={onPhoto} accountId={accountId} token={token} requireAccount={requireAccount} />}
+        renderItem={({ item }) => <Post item={item} onOpen={onOpen} onReply={onReply} onLink={onLink} onPhotos={onPhotos} accountId={accountId} token={token} requireAccount={requireAccount} />}
         onRefresh={() => void load('replace')}
         refreshing={loading === 'replace' && (items.length > 0 || Boolean(header)) && Boolean(current.current)}
         onEndReachedThreshold={0.4}
