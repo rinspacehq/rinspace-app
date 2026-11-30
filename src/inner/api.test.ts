@@ -20,12 +20,11 @@ test('builds reading cards only for local published article and book metadata', 
   assert.deepEqual(publicationLink(`<a href="https://other.example/a/279">Other</a><a href="${href}">Book</a>`),
     { kind: 'book', id: '260', href });
   assert.equal(publicationLink('<a href="https://other.example/books/260">Other</a>'), undefined);
-  const head = `<script type="application/ld+json" data-rin-metadata="json-ld">
-    {"@graph":[{"@type":"Book","url":"https://rinspace.com/books/260","name":"Linear Algebra","description":"A brief summary.","author":[{"name":"Alice"},{"name":"Bob"}]}]}
-    </script>`;
-  assert.deepEqual(publicationSummary(head, '260', 'book'), { title: 'Linear Algebra', author: 'Alice、Bob', description: 'A brief summary.' });
-  assert.equal(publicationSummary(head, '261', 'book'), undefined);
-  assert.equal(publicationSummary(head.replace('rinspace.com', 'other.example'), '260', 'book'), undefined);
+  const prefix = '{"related":{"excerpt":"Other summary"},"id":"260","type":"book","status":"published","title":"Linear Algebra","author":"Alice","excerpt":"Author’s introduction.","body":"';
+  assert.deepEqual(publicationSummary(prefix, '260', 'book'), { title: 'Linear Algebra', author: 'Alice', excerpt: 'Author’s introduction.' });
+  assert.deepEqual(publicationSummary(prefix.replace('Author’s introduction.', ''), '260', 'book'), { title: 'Linear Algebra', author: 'Alice', excerpt: '' });
+  assert.equal(publicationSummary(prefix, '261', 'book'), undefined);
+  assert.equal(publicationSummary(prefix.replace('published', 'draft'), '260', 'book'), undefined);
 });
 
 test('accepts only the exact app callback with the matching, unique OAuth state and code', () => {

@@ -50,7 +50,7 @@ export interface Status {
   created_at: string;
   edited_at?: string | null;
   url: string | null;
-  card?: { url: string; title: string; description?: string; author_name?: string } | null;
+  card?: { url: string } | null;
   sensitive: boolean;
   language?: string | null;
   spoiler_text: string;

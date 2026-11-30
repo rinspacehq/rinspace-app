@@ -16,27 +16,28 @@ async function readSummary(id: string, kind: PublicationKind) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8_000);
   try {
-    const response = await fetch(`${siteOrigin}/${kind === 'book' ? 'books' : 'a'}/${id}`, {
-      headers: { Accept: 'text/html', Range: 'bytes=0-24575' }, signal: controller.signal, credentials: 'omit',
+    const response = await fetch(`${siteOrigin}/api/content/${id}`, {
+      headers: { Accept: 'application/json', Range: 'bytes=0-24575' }, signal: controller.signal, credentials: 'omit',
     });
     if (!response.ok || !response.body) return;
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
-    let head = '';
+    let prefix = '';
     let remaining = 24 * 1024;
     try {
-      while (remaining > 0 && !head.includes('</head>')) {
+      while (remaining > 0) {
         const chunk = await reader.read();
         if (chunk.done) break;
         const bytes = chunk.value.subarray(0, remaining);
         remaining -= bytes.byteLength;
-        head += decoder.decode(bytes, { stream: true });
+        prefix += decoder.decode(bytes, { stream: true });
+        const summary = publicationSummary(prefix, id, kind);
+        if (summary) return summary;
       }
-      return publicationSummary(head.split('</head>', 1)[0], id, kind);
     } finally {
       void reader.cancel().catch(() => undefined);
     }
-  } finally { clearTimeout(timeout); }
+  } finally { clearTimeout(timeout); controller.abort(); }
 }
 
 function summaryFor(id: string, kind: PublicationKind) {
@@ -62,19 +63,15 @@ export function PublicationLinkCard({ content, card, open }: {
   const reference = publicationLink(content, card?.url);
   const id = reference?.id;
   const kind = reference?.kind;
-  const matchesCard = Boolean(id && card && publicationLink('', card.url)?.id === id);
-  const complete = Boolean(matchesCard && card?.title && card.description && card.author_name);
   const [resolved, setResolved] = useState<{ id: string; kind: PublicationKind; summary: PublicationSummary }>();
   useEffect(() => {
-    if (!id || !kind || complete) return;
+    if (!id || !kind) return;
     let current = true;
     void summaryFor(id, kind).then(summary => { if (current && summary) setResolved({ id, kind, summary }); });
     return () => { current = false; };
-  }, [complete, id, kind]);
+  }, [id, kind]);
 
-  const summary = resolved?.id === id && resolved?.kind === kind ? resolved?.summary : matchesCard && card ? {
-    title: card.title, author: card.author_name, description: card.description,
-  } : undefined;
+  const summary = resolved?.id === id && resolved?.kind === kind ? resolved?.summary : undefined;
   if (!reference || !summary?.title) return null;
   const book = reference.kind === 'book';
   return <Pressable accessibilityRole="link" testID={`rinspace-publication-link-${reference.id}`}
@@ -86,7 +83,7 @@ export function PublicationLinkCard({ content, card, open }: {
     </View>
     <Text numberOfLines={2} style={{ color: palette.text, fontWeight: '700', fontSize: 16 }}>{summary.title}</Text>
     {summary.author ? <Text numberOfLines={1} style={{ color: palette.secondary, fontSize: 13 }}>{summary.author}</Text> : null}
-    {summary.description ? <Text numberOfLines={2} style={{ color: palette.secondary, lineHeight: 19 }}>{summary.description}</Text> : null}
+    {summary.excerpt ? <Text numberOfLines={2} style={{ color: palette.secondary, lineHeight: 19 }}>{summary.excerpt}</Text> : null}
   </Pressable>;
 }
 
