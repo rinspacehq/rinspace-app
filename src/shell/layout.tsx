@@ -151,7 +151,7 @@ export function FeedPicker<T extends string>({ value, options, select, align = '
   const { top, left, right } = useSafeAreaInsets();
   const current = options.find(option => option.key === value)?.text;
   return <>
-    <Pressable accessibilityRole="button" accessibilityLabel={t(`切换列表，当前${current}`, `Change feed, current: ${current}`)}
+    <Pressable accessibilityRole="button" accessibilityLabel={t(`切换列表，${current}`, `Change feed, current: ${current}`)}
       accessibilityState={{ expanded: open }} testID={testID}
       style={styles.picker} onPress={() => setOpen(true)}>
       <Text numberOfLines={1} style={{ color: palette.accent, fontWeight: '600', flexShrink: 1 }}>{current}</Text>

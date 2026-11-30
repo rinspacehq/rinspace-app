@@ -9,7 +9,7 @@ import { ApiError, secureUrl } from './api';
 import type { Account } from './api';
 import { markNotificationsRead, mergeInbox, newerNotification, notificationMarker, notificationPage, notificationUnread } from './notificationApi';
 import type { InboxItem, NotificationFilter, NotificationVersion } from './notificationApi';
-import { PostText } from './PostText';
+import { postSnippet } from './PostText';
 import { disableReplyPush, enableReplyPush, pushBuildReady, pushStatus } from './replyPush';
 import { FeedTabs } from './Timeline';
 import { Action, Feedback, IconButton, t, usePalette } from './ui';
@@ -209,6 +209,7 @@ function NotificationRow({ item, unread, accountId, open, profile }: {
   const { icon, text } = eventCopy(item, accountId);
   const first = item.accounts[0];
   const status = item.status;
+  const preview = status?.spoiler_text || postSnippet(status?.content || item.summary || '');
   const action = status ? () => open(status.id) : first ? () => profile(first.acct) : undefined;
   const date = item.date ? Date.parse(item.date) : NaN;
   const avatars = item.accounts.slice(0, 3);
@@ -222,9 +223,9 @@ function NotificationRow({ item, unread, accountId, open, profile }: {
         accessibilityHint={unread ? t('未读', 'Unread') : undefined}
         style={({ pressed }) => [styles.notice, pressed && { opacity: 0.65 }]}>
         <Text style={[styles.label, { color: palette.text }]}>{text}</Text>
-        {status?.spoiler_text ? <Text style={{ color: palette.secondary }} numberOfLines={2}>{status.spoiler_text}</Text>
-          : status?.content || item.summary ? <PostText html={status?.content || item.summary || ''} onLink={() => action?.()}
-            numberOfLines={3} style={{ color: palette.secondary }} /> : undefined}
+        {preview ? <Text style={[styles.preview, { color: palette.secondary }]} numberOfLines={status?.spoiler_text ? 2 : 3}>
+          {preview}
+        </Text> : undefined}
         {Number.isFinite(date) && <Text style={{ color: palette.secondary, fontSize: 12 }}>{dateFormat.format(date)}</Text>}
       </Pressable>
     </View>
@@ -320,6 +321,7 @@ const styles = StyleSheet.create({
   avatarPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   notice: { gap: 5, minHeight: 44, paddingVertical: 3 },
   label: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  preview: { fontSize: 15, lineHeight: 20 },
   dot: { width: 7, height: 7, borderRadius: 4, marginTop: 12 },
   scrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0005' },
   sheet: { width: '100%', maxWidth: 600, alignSelf: 'center', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 16, gap: 9 },
