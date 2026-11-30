@@ -7,6 +7,7 @@ import { markNotificationsRead, mergeInbox, newerNotification, notificationMarke
 import { postSnippet } from './postSnippet.ts';
 import { publicationLink, publicationSummary } from './publicationLink.ts';
 import { conversationRows } from './conversation.ts';
+import { replyPostText, restoreReplyBody } from './reply.ts';
 import { fittedTransform, limitPhotoTransform, mediaGap, mediaRows, postPhotos, zoomPhotoAround } from './photos.ts';
 import { defaultPollLimits, pollEnded, pollShare, preparePoll } from './polls.ts';
 
@@ -134,16 +135,27 @@ test('checks server poll limits and ignores whitespace around options', () => {
   assert.equal(preparePoll(poll, { ...defaultPollLimits, max_characters_per_option: 1 }), undefined);
 });
 
-test('keeps the direct parent above the focused post and groups nested replies by their actual parent', () => {
+test('shows locally posted replies under their parents while preserving the server conversation', () => {
   const status = (id: string, parent?: string) => ({ id, in_reply_to_id: parent, account: { acct: `acct-${id}` } }) as Status;
   const context = { ancestors: [status('7'), status('8', '7')], descendants: [status('10', '9'), status('11', '10'), status('12', '9')] };
   const focused = status('9', '8');
-  const posted = status('12', '9');
+  const posted = [status('12', '9'), status('13', '10'), status('14', '13'), status('15', '50')];
   const rows = conversationRows(focused, context, posted);
   assert.deepEqual(rows.map(({ post, parent, indent }) => [post.id, parent?.id, indent]), [
-    ['8', '7', 0], ['9', '8', 0], ['10', '9', 0], ['11', '10', 1], ['12', '9', 0],
+    ['8', '7', 0], ['9', '8', 0], ['10', '9', 0], ['13', '10', 1], ['14', '13', 1], ['11', '10', 1], ['12', '9', 0],
   ]);
   assert.equal(conversationRows(focused, context, undefined, true)[0].post.id, '7');
+  assert.deepEqual(conversationRows(focused, context, [status('16', '8')]).slice(0, 3).map(row => row.post.id), ['8', '16', '9']);
+});
+
+test('keeps the reply editor body separate from the Mastodon recipient', () => {
+  const recipient = '@reader@example.test';
+  assert.equal(restoreReplyBody(`${recipient}  写给 @peer`, recipient), ' 写给 @peer');
+  assert.equal(restoreReplyBody('@readership 你好', '@reader'), '@readership 你好');
+  assert.equal(replyPostText(' 写给 @peer ', recipient), `${recipient} 写给 @peer`);
+  assert.equal(replyPostText(`${recipient.toUpperCase()}\n你好`, recipient), `${recipient.toUpperCase()}\n你好`);
+  assert.equal(replyPostText('', recipient), recipient);
+  assert.equal(replyPostText('补充一下'), '补充一下');
 });
 
 test('keeps the image order and metadata while ignoring unsafe and non-image attachments', () => {

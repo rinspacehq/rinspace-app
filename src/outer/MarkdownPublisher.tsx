@@ -1,6 +1,6 @@
 import { usePreventRemove } from '@react-navigation/native';
 import type { NavigationAction } from '@react-navigation/native';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -12,18 +12,19 @@ import { hasLegacyArticleDraft } from './Editor';
 import { isWriterPage, writerHostScript, writerMessage, writerUrl } from './writerHost';
 import type { WriterPane } from './writerHost';
 
-const source = { uri: writerUrl };
 const initialLayout: { compact: boolean; nextEnabled: boolean; pane: WriterPane } = {
   compact: false, nextEnabled: false, pane: 'write',
 };
 
-export function MarkdownPublisher({ navigation, accountId }: {
+export function MarkdownPublisher({ navigation, accountId, id }: {
   navigation: StackNav;
   accountId?: string;
+  id?: string;
 }) {
   const palette = usePalette();
+  const source = useMemo(() => ({ uri: id ? `${writerUrl}?edit=${encodeURIComponent(id)}` : writerUrl }), [id]);
   const web = useRef<WebView<unknown>>(null);
-  const topLevelUrl = useRef(writerUrl);
+  const topLevelUrl = useRef(source.uri);
   const [signedIn, setSignedIn] = useState<boolean>();
   const [layout, setLayout] = useState(initialLayout);
   const [legacyOwner, setLegacyOwner] = useState<string>();
@@ -33,13 +34,13 @@ export function MarkdownPublisher({ navigation, accountId }: {
 
   useEffect(() => {
     let active = true;
-    setLegacyOwner(undefined);
+    if (id) return;
     const owners = accountId && accountId !== 'local' ? [accountId, 'local'] : ['local'];
     void Promise.all(owners.map(hasLegacyArticleDraft)).then(results => {
       if (active) setLegacyOwner(owners.find((_, index) => results[index]));
     });
     return () => { active = false; };
-  }, [accountId]);
+  }, [accountId, id]);
 
   useEffect(() => () => clearTimeout(exit.current?.timer), []);
 

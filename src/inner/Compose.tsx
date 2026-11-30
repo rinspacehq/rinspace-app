@@ -1,3 +1,4 @@
+import Feather from '@expo/vector-icons/Feather';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -8,19 +9,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { siteOrigin } from '../navigation';
-import { ApiError, postJson, request } from './api';
+import { ApiError, postJson, request, secureUrl } from './api';
 import type { Account, Attachment, InstanceLimits, Status } from './api';
 import { PollEditor } from './PollEditor';
 import { defaultPollLimits, preparePoll } from './polls';
 import type { PollDraft } from './polls';
+import { replyPostText, restoreReplyBody } from './reply';
+import type { ReplyTarget } from './reply';
 import type { StackNav } from './Screen';
 import { Feedback, IconButton, t, usePalette } from './ui';
-
-export interface ReplyTarget {
-  id: string;
-  acct: string;
-  visibility: Status['visibility'];
-}
 
 interface Photo {
   key: string;
@@ -34,6 +31,7 @@ interface Photo {
 
 interface Draft {
   text: string;
+  replyBody?: true;
   photos: Photo[];
   poll?: PollDraft;
   visibility: Status['visibility'];
@@ -101,6 +99,7 @@ export function Compose({ account, token, reply, navigation, onPosted }: {
   const palette = usePalette();
   const headerHeight = useHeaderHeight();
   const storageKey = `@rinspace/drafts/${account.id}/${reply?.id ?? 'post'}`;
+  const recipient = reply && reply.account.id !== account.id ? `@${reply.account.acct}` : undefined;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [limits, setLimits] = useState<InstanceLimits['configuration']>();
   const [loadingDraft, setLoadingDraft] = useState(true);
@@ -129,18 +128,20 @@ export function Compose({ account, token, reply, navigation, onPosted }: {
       if (ignore) return;
       const initial: Draft = {
         visibility: reply?.visibility ?? account.source?.privacy ?? 'public',
-        text: reply && reply.acct !== account.acct ? `@${reply.acct} ` : '',
+        text: '',
+        replyBody: reply ? true : undefined,
         photos: [],
         key: Crypto.randomUUID(),
       };
-      setDraft(value ? JSON.parse(value) as Draft : initial);
+      const saved = value ? JSON.parse(value) as Draft : initial;
+      setDraft(reply && !saved.replyBody ? { ...saved, text: restoreReplyBody(saved.text, recipient), replyBody: true } : saved);
     }).catch(() => {
       if (!ignore) setError(t('暂时无法读取草稿', 'Couldn’t load the draft'));
     }).finally(() => {
       if (!ignore) setLoadingDraft(false);
     });
     return () => { ignore = true; };
-  }, [account.acct, account.source?.privacy, reload, reply, storageKey]);
+  }, [account.source?.privacy, recipient, reload, reply, storageKey]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -162,10 +163,12 @@ export function Compose({ account, token, reply, navigation, onPosted }: {
   const photoLimit = limits?.statuses.max_media_attachments ?? 4;
   const pollLimits = limits?.polls ?? defaultPollLimits;
   const poll = draft?.poll ? preparePoll(draft.poll, pollLimits) : undefined;
-  const canSend = Boolean(draft && (draft.poll ? poll && draft.text.trim() && !draft.photos.length : draft.text.trim() || draft.photos.length));
+  const body = draft?.text.trim() ?? '';
+  const hasBody = body !== '' && body.toLowerCase() !== recipient?.toLowerCase();
+  const canSend = Boolean(draft && (draft.poll ? poll && hasBody && !draft.photos.length : hasBody || draft.photos.length));
   const textLimit = limits?.statuses.max_characters ?? 500;
   const reserved = limits?.statuses.characters_reserved_per_url ?? 23;
-  const counted = (draft?.text.trim() ?? '').replace(/https?:\/\/[^\s]+/gi, 'x'.repeat(reserved));
+  const counted = (body || draft?.photos.length ? replyPostText(body, recipient) : '').replace(/https?:\/\/[^\s]+/gi, 'x'.repeat(reserved));
   const length = Array.from(counted).length;
 
   async function pick() {
@@ -240,7 +243,7 @@ export function Compose({ account, token, reply, navigation, onPosted }: {
         await save({ ...requestDraft, photos: [...requestDraft.photos] });
       }
       const status = await postJson<Status>('/api/v1/statuses', {
-        status: requestDraft.text.trim(),
+        status: replyPostText(requestDraft.text, recipient),
         visibility: requestDraft.visibility,
         in_reply_to_id: reply?.id,
         media_ids: requestDraft.photos.map(photo => photo.mediaId),
@@ -278,18 +281,33 @@ export function Compose({ account, token, reply, navigation, onPosted }: {
 
   const currentVisibility = visibilityOptions.findIndex(option => option.value === draft.visibility);
   const allowed = reply ? visibilityOptions.slice(Math.max(0, visibilityOptions.findIndex(option => option.value === reply.visibility))) : visibilityOptions;
+  const avatar = secureUrl(reply?.account.avatar_static);
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={headerHeight}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
-        {reply && <Text style={{ color: palette.secondary }}>{t('回复', 'Reply to')} @{reply.acct}</Text>}
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, reply && styles.replyPage]}>
+        {reply && <View style={[styles.replyContext, { backgroundColor: palette.surface, borderColor: palette.line }]} testID="rinspace-reply-context">
+          <View style={styles.replyLabel}>
+            <Feather name="corner-up-left" size={15} color={palette.secondary} />
+            <Text style={{ color: palette.secondary, flexShrink: 1 }} numberOfLines={2}>{t('回复给', 'Replying to')} @{reply.account.acct}</Text>
+          </View>
+          <View style={styles.replyAuthor}>
+            {avatar ? <Image source={{ uri: avatar }} style={styles.replyAvatar} /> :
+              <View style={[styles.replyAvatar, { backgroundColor: palette.line }]} />}
+            <View style={styles.replyPreview}>
+              <Text numberOfLines={1} style={{ color: palette.text, fontWeight: '700' }}>{reply.account.display_name || reply.account.acct}</Text>
+              {!!reply.preview && <Text numberOfLines={3} style={{ color: palette.secondary, lineHeight: 20 }}>{reply.preview}</Text>}
+            </View>
+          </View>
+        </View>}
         <TextInput
           accessibilityLabel={reply ? t('回复内容', 'Reply text') : t('推文内容', 'Post text')}
-          placeholder={t('想说点什么？', 'What’s on your mind?')}
+          testID={reply ? 'rinspace-reply-input' : undefined}
+          placeholder={reply ? t('写下你的回复…', 'Write your reply…') : t('想说点什么？', 'What’s on your mind?')}
           placeholderTextColor={palette.secondary}
           value={draft.text}
           onChangeText={text => { void save({ ...draft, text }, true); }}
-          style={[styles.input, { color: palette.text, borderColor: palette.line, backgroundColor: palette.surface }]}
+          style={[styles.input, { color: palette.text, borderColor: palette.line, backgroundColor: palette.surface }, reply && styles.replyInput]}
           editable={!busy}
           multiline
           autoFocus
@@ -331,7 +349,7 @@ export function Compose({ account, token, reply, navigation, onPosted }: {
           </Pressable>
           <Text style={{ color: length > textLimit ? '#b94141' : palette.secondary, marginLeft: 'auto' }}>{length}/{textLimit}</Text>
         </View>
-        {poll && !draft.text.trim() && <Text style={{ color: palette.secondary }}>
+        {poll && !hasBody && <Text style={{ color: palette.secondary }}>
           {t('在正文里写下要投票的问题', 'Write the poll question in your post')}
         </Text>}
         {error ? <Text accessibilityLiveRegion="polite" style={{ color: palette.secondary }}>{error}</Text> : null}
@@ -361,6 +379,13 @@ const styles = StyleSheet.create({
   send: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
   page: { padding: 16, gap: 14 },
   input: { minHeight: 144, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 12, fontSize: 17, lineHeight: 24 },
+  replyPage: { width: '100%', maxWidth: 680, alignSelf: 'center', gap: 10 },
+  replyContext: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, padding: 12, gap: 9 },
+  replyLabel: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 },
+  replyAuthor: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
+  replyAvatar: { width: 32, height: 32, borderRadius: 16 },
+  replyPreview: { flex: 1, gap: 3 },
+  replyInput: { minHeight: 92, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 4 },
   controls: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 8, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10 },
   modal: { flex: 1, justifyContent: 'center', padding: 28, backgroundColor: '#0007' },

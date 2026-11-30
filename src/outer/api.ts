@@ -73,6 +73,25 @@ export function outerDocument(id: string, signal?: AbortSignal, token?: string) 
   return request<PublicDocument>(`/api/content/${encodeURIComponent(id)}`, { signal }, token);
 }
 
+export interface OuterAccountProfile {
+  id: string;
+  display_name: string;
+  username: string;
+  bio?: string;
+  avatar?: { custom?: string; gravatar?: string };
+}
+
+export function outerAccountProfile(token: string, signal: AbortSignal) {
+  return request<OuterAccountProfile | null>('/api/user/info', { signal }, token);
+}
+
+export async function myContentPage(token: string, page: number, size: number, signal: AbortSignal, filter: {
+  type: 'blog' | 'book'; username: string;
+}) {
+  const query = new URLSearchParams({ ...filter, page: String(page), size: String(size), include_drafts: 'true' });
+  return (await request<{ items: PublicEntry[] }>(`/api/content?${query}`, { signal }, token)).items;
+}
+
 export function outerBookPage(id: string, signal: AbortSignal, section?: string) {
   const query = section ? `?${new URLSearchParams({ section })}` : '';
   return request<BookPage>(`/api/books/${encodeURIComponent(id)}/read${query}`, { signal });

@@ -9,7 +9,9 @@ import type { InnerSession } from './auth';
 import type { BrowseKind } from '../outer/Browse';
 import type { CommentTarget } from '../outer/commentApi';
 import type { PostPhoto } from './photos';
-import type { ReplyTarget } from './Compose';
+import type { World } from '../shell/navigation';
+import { postSnippet } from './postSnippet';
+import type { ReplyTarget } from './reply';
 import { Timeline } from './Timeline';
 import { t, usePalette } from './ui';
 
@@ -19,13 +21,16 @@ export type Routes = {
   Comments: CommentTarget & { title: string; authorUid?: string };
   BookReader: { id: string; chapter?: string };
   ArticleEditor: { id?: string; legacyOwner?: string } | undefined;
-  MarkdownPublish: undefined;
+  MarkdownPublish: { id?: string } | undefined;
   Bookmarks: undefined;
   Profile: { acct: string };
   AccountConnections: { id: string; acct: string; kind: AccountConnection };
   InnerTopic: { name: string };
   AppInfo: undefined;
   RecentArticles: undefined;
+  OuterProfile: undefined;
+  CreatorCenter: undefined;
+  AppSettings: { world: World };
   Graph: undefined;
   Browse: { kind: BrowseKind; tagId?: string; title?: string };
   Thread: { id: string };
@@ -52,7 +57,12 @@ export function signIn(auth: InnerSession, after?: () => void) {
 }
 
 export function openComposer(navigation: Pick<StackNav, 'push'>, auth: InnerSession, status?: Status) {
-  const reply = status && { id: status.id, acct: status.account.acct, visibility: status.visibility };
+  const reply: ReplyTarget | undefined = status && {
+    id: status.id, visibility: status.visibility, account: status.account,
+    preview: status.spoiler_text || postSnippet(status.content) ||
+      (status.media_attachments.length ? t('媒体附件', 'Media attachments') :
+        status.poll ? t('投票', 'Poll') : status.quote ? t('引用推文', 'Quoted post') : ''),
+  };
   const open = () => navigation.push('Compose', { reply });
   if (auth.session) open();
   else signIn(auth, open);

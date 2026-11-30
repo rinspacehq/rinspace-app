@@ -118,7 +118,8 @@ export function Post({ item, onOpen, onReply, onLink, onPhotos, detail, token, a
             )}
           </>}
           <View style={styles.actions}>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('回复', 'Reply')} onPress={() => onReply(status)} style={styles.metric}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('回复', 'Reply')} testID={`rinspace-reply-to-${status.id}`}
+              onPress={() => onReply(status)} style={styles.metric}>
               <Feather name="message-circle" size={17} color={palette.accent} />
               <Text style={{ color: palette.secondary }}>{status.replies_count || ''}</Text>
             </Pressable>

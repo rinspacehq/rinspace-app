@@ -32,11 +32,13 @@ import { listenToReplies } from './src/inner/replyPush';
 import { nativeTarget } from './src/nativeLinks';
 import type { NativeTarget } from './src/nativeLinks';
 import { Graph } from './src/outer/Graph';
+import { OuterAccount } from './src/outer/Account';
 import { Browse } from './src/outer/Browse';
 import { RecentArticles } from './src/outer/RecentArticles';
 import { AppInfo } from './src/updates/AppInfo';
 import { useUpdates } from './src/updates/useUpdates';
 import { NativeHome } from './src/shell/Home';
+import { AccountSettings } from './src/shell/AccountSettings';
 import { DetailFrame } from './src/shell/layout';
 import { isHome } from './src/shell/navigation';
 import type { OuterSection, RootTab, World } from './src/shell/navigation';
@@ -264,10 +266,12 @@ function Navigation() {
     });
     return () => { mounted = false; links.remove(); removePush(); back.remove(); };
   }, [chooseWorld, nav, openTarget, selectSection, selectTab]);
-  const [posted, setPosted] = useState<{ status: Status; parent?: string }>();
+  const [posted, setPosted] = useState<Status>();
+  const [recentReplies, setRecentReplies] = useState<{ account: string; items: Status[] }>();
   const [publishNotice, setPublishNotice] = useState<{ id: string; account: string; kind: 'post' | 'reply' | 'edit' }>();
   const dismissPublishNotice = useCallback(() => setPublishNotice(undefined), []);
-  const currentPost = posted?.status.account.id === auth.session?.account.id ? posted : undefined;
+  const currentPost = posted?.account.id === auth.session?.account.id ? posted : undefined;
+  const currentReplies = recentReplies?.account === auth.session?.account.id ? recentReplies?.items : undefined;
   const baseTheme = palette.dark ? DarkTheme : DefaultTheme;
   const theme = { ...baseTheme, colors: {
     ...baseTheme.colors, background: palette.background, card: palette.background, border: palette.line,
@@ -317,13 +321,29 @@ function Navigation() {
           {({ navigation }) => world ? <NativeHome world={world} tab={tab} select={selectRootTab}
             section={section} selectSection={selectSection} auth={auth} outer={outer} navigation={navigation}
             link={url => openLink(navigation, url)} signInOuter={() => signInOuter(navigation)}
-            update={updates.available} posted={currentPost?.status} publish={() => publish(navigation)} /> : <Feedback loading />}
+            update={updates.available} posted={currentPost} publish={() => publish(navigation)} /> : <Feedback loading />}
         </Stack.Screen>
         <Stack.Screen name="AppInfo" options={{ title: t('关于 App', 'About the app') }}>
           {() => <AppInfo updates={updates} />}
         </Stack.Screen>
         <Stack.Screen name="RecentArticles" options={{ title: t('最近阅读', 'Recently read') }}>
           {({ navigation }) => <RecentArticles open={id => navigation.push('Article', { id })} />}
+        </Stack.Screen>
+        <Stack.Screen name="AppSettings" options={{ title: t('设置', 'Settings') }}>
+          {({ navigation, route }) => <AccountSettings world={route.params.world} token={auth.session?.token}
+            openAbout={() => navigation.push('AppInfo')} openWeb={url => navigation.push('Web', { url })} />}
+        </Stack.Screen>
+        <Stack.Screen name="OuterProfile" options={{ title: t('个人主页', 'Profile') }}>
+          {({ navigation }) => <OuterAccount key={outer.user?.id ?? 'guest'} view="profile" accountId={outer.user?.id}
+            token={outer.token} name={outer.user?.displayName} signIn={() => signInOuter(navigation)}
+            open={item => navigation.push('Article', { id: item.id })} openEditor={id => navigation.push('MarkdownPublish', { id })}
+            openCreator={() => navigation.push('CreatorCenter')} openWeb={url => navigation.push('Web', { url })} />}
+        </Stack.Screen>
+        <Stack.Screen name="CreatorCenter" options={{ title: t('创作中心', 'Creator center') }}>
+          {({ navigation }) => <OuterAccount key={outer.user?.id ?? 'guest'} view="creator" accountId={outer.user?.id}
+            token={outer.token} name={outer.user?.displayName} signIn={() => signInOuter(navigation)}
+            open={item => navigation.push('Article', { id: item.id })} openEditor={id => navigation.push('MarkdownPublish', { id })}
+            openCreator={() => navigation.push('CreatorCenter')} openWeb={url => navigation.push('Web', { url })} />}
         </Stack.Screen>
         <Stack.Screen name="Article" options={{ title: t('阅读', 'Read') }}>
           {({ navigation, route }) => <Article navigation={navigation} id={route.params.id} accountId={outer.user?.id}
@@ -340,7 +360,7 @@ function Navigation() {
             chapter={route.params.chapter} onLink={url => openLink(navigation, url)} />}
         </Stack.Screen>
         <Stack.Screen name="MarkdownPublish" options={{ title: t('写文章', 'Write article') }}>
-          {({ navigation }) => <MarkdownPublisher navigation={navigation} accountId={outer.user?.id} />}
+          {({ navigation, route }) => <MarkdownPublisher navigation={navigation} accountId={outer.user?.id} id={route.params?.id} />}
         </Stack.Screen>
         <Stack.Screen name="ArticleEditor" options={{ title: t('写文章', 'Write article') }}>
           {({ navigation, route }) => <ArticleEditor auth={outer} id={route.params?.id} legacyOwner={route.params?.legacyOwner} open={id => navigation.replace('Article', { id })} onLink={url => openLink(navigation, url)} />}
@@ -381,13 +401,19 @@ function Navigation() {
             requireAccount={() => signIn(auth)}
             open={id => navigation.push('Thread', { id })} reply={status => openComposer(navigation, auth, status)}
             link={url => openLink(navigation, url)} photos={(photos, selectedId) => navigation.push('Photos', { photos, selectedId })}
-            posted={currentPost?.parent === route.params.id ? currentPost.status : undefined} />}
+            posted={currentReplies} />}
         </Stack.Screen>
-        <Stack.Screen name="Compose" options={({ route }) => ({ title: route.params.reply ? t('回复', 'Reply') : t('发推文', 'New post') })}>
+        <Stack.Screen name="Compose" options={({ route }) => ({ title: route.params.reply ? t('回复推文', 'Reply to post') : t('发推文', 'New post') })}>
           {({ navigation, route }) => auth.session ? <Compose
             account={auth.session.account} token={auth.session.token} reply={route.params.reply} navigation={navigation}
             onPosted={status => {
-              setPosted({ status, parent: route.params.reply?.id });
+              if (route.params.reply) {
+                setRecentReplies(previous => {
+                  const earlier = previous?.account === status.account.id ? previous.items : [];
+                  return { account: status.account.id, items: [status, ...earlier.filter(item => item.id !== status.id)].slice(0, 20) };
+                });
+              }
+              setPosted(status);
               setPublishNotice({ id: status.id, account: status.account.id, kind: route.params.reply ? 'reply' : 'post' });
               navigation.goBack();
             }} /> : <Feedback loading={auth.busy === 'login'} message={t('登录后继续', 'Sign in to continue')}
