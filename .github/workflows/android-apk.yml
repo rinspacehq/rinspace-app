@@ -92,7 +92,7 @@ jobs:
           emulator-boot-timeout: 900
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: python3 scripts/android-smoke.py android/app/build/outputs/apk/release/app-release.apk
+          script: python3 scripts/qa-inline-reply.py android/app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always() && github.event_name == 'pull_request'
         with:
