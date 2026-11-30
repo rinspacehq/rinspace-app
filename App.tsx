@@ -268,8 +268,17 @@ function Navigation() {
   }, [chooseWorld, nav, openTarget, selectSection, selectTab]);
   const [posted, setPosted] = useState<Status>();
   const [recentReplies, setRecentReplies] = useState<{ account: string; items: Status[] }>();
-  const [publishNotice, setPublishNotice] = useState<{ id: string; account: string; kind: 'post' | 'reply' | 'edit' }>();
+  const [publishNotice, setPublishNotice] = useState<{
+    id: string; account: string; kind: 'post' | 'reply' | 'edit'; screenKey: string; inline: boolean;
+  }>();
+  const [screenKey, setScreenKey] = useState<string>();
   const dismissPublishNotice = useCallback(() => setPublishNotice(undefined), []);
+  useEffect(() => {
+    if (!publishNotice) return;
+    const timer = setTimeout(dismissPublishNotice, 12_000);
+    return () => clearTimeout(timer);
+  }, [dismissPublishNotice, publishNotice]);
+  const activeNotice = publishNotice?.account === auth.session?.account.id ? publishNotice : undefined;
   const currentPost = posted?.account.id === auth.session?.account.id ? posted : undefined;
   const currentReplies = recentReplies?.account === auth.session?.account.id ? recentReplies?.items : undefined;
   const baseTheme = palette.dark ? DarkTheme : DefaultTheme;
@@ -303,8 +312,18 @@ function Navigation() {
     });
   }
 
+  function confirmPublished(navigation: StackNav, status: Status, kind: 'post' | 'reply' | 'edit') {
+    const state = navigation.getState();
+    const destination = state.routes[state.index - 1];
+    if (destination) setPublishNotice({
+      id: status.id, account: status.account.id, kind, screenKey: destination.key, inline: destination.name === 'Thread',
+    });
+    navigation.goBack();
+  }
+
   return (
-    <NavigationContainer ref={nav} theme={theme} onReady={() => {
+    <NavigationContainer ref={nav} theme={theme} onStateChange={() => setScreenKey(nav.getCurrentRoute()?.key)} onReady={() => {
+      setScreenKey(nav.getCurrentRoute()?.key);
       const next = pendingLink.current;
       pendingLink.current = undefined;
       if (next) openTarget(next);
@@ -401,9 +420,13 @@ function Navigation() {
         <Stack.Screen name="Thread" options={{ title: t('会话', 'Conversation') }}>
           {({ navigation, route }) => <Thread id={route.params.id} token={auth.session?.token} accountId={auth.session?.account.id}
             requireAccount={() => signIn(auth)}
-            open={id => navigation.push('Thread', { id })} reply={status => openComposer(navigation, auth, status)}
+            open={id => navigation.push('Thread', { id })} reply={status => {
+              if (activeNotice?.screenKey === route.key) dismissPublishNotice();
+              openComposer(navigation, auth, status);
+            }}
             link={url => openLink(navigation, url)} photos={(photos, selectedId) => navigation.push('Photos', { photos, selectedId })}
-            posted={currentReplies} />}
+            posted={currentReplies} confirmation={activeNotice?.screenKey === route.key && <PublishNotice inline
+              id={activeNotice.id} kind={activeNotice.kind} open={id => navigation.push('Thread', { id })} dismiss={dismissPublishNotice} />} />}
         </Stack.Screen>
         <Stack.Screen name="Compose" options={({ route }) => ({ title: route.params.reply ? t('回复推文', 'Reply to post') : t('发推文', 'New post') })}>
           {({ navigation, route }) => auth.session ? <Compose
@@ -417,16 +440,14 @@ function Navigation() {
               } else {
                 setPosted(status);
               }
-              setPublishNotice({ id: status.id, account: status.account.id, kind: route.params.reply ? 'reply' : 'post' });
-              navigation.goBack();
+              confirmPublished(navigation, status, route.params.reply ? 'reply' : 'post');
             }} /> : <Feedback loading={auth.busy === 'login'} message={t('登录后继续', 'Sign in to continue')}
             retry={auth.busy ? undefined : () => signIn(auth)} />}
         </Stack.Screen>
         <Stack.Screen name="EditPost" options={{ title: t('编辑推文', 'Edit post') }}>
           {({ navigation, route }) => auth.session ? <EditPostScreen id={route.params.id} accountId={auth.session.account.id}
             token={auth.session.token} onSaved={status => {
-              setPublishNotice({ id: status.id, account: status.account.id, kind: 'edit' });
-              navigation.goBack();
+              confirmPublished(navigation, status, 'edit');
             }} /> : <Feedback message={t('请先登录', 'Sign in first')} />}
         </Stack.Screen>
         <Stack.Screen name="Photos" options={{ title: t('图片', 'Photos'),
@@ -438,8 +459,8 @@ function Navigation() {
           {({ navigation, route }) => <RinspaceSite initialUrl={route.params.url} onInner={() => { chooseWorld('inner'); selectTab('home'); navigation.popToTop(); }} />}
         </Stack.Screen>
       </Stack.Navigator>
-      {publishNotice && publishNotice.account === auth.session?.account.id && <PublishNotice id={publishNotice.id}
-        kind={publishNotice.kind} open={id => nav.navigate('Thread', { id })} dismiss={dismissPublishNotice} />}
+      {activeNotice && !activeNotice.inline && activeNotice.screenKey === screenKey && <PublishNotice id={activeNotice.id}
+        kind={activeNotice.kind} open={id => nav.navigate('Thread', { id })} dismiss={dismissPublishNotice} />}
       </View>
       </PostChangesProvider>
     </NavigationContainer>
