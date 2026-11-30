@@ -4,6 +4,7 @@ import { accountConnections, callbackCode, chooseInnerFeed, request, searchInner
 import type { Poll, Status } from './api.ts';
 import { nextReaction } from './reactions.ts';
 import { markNotificationsRead, mergeInbox, newerNotification, notificationMarker, notificationPage, notificationUnread } from './notificationApi.ts';
+import { postSnippet } from './postSnippet.ts';
 import { conversationRows } from './conversation.ts';
 import { fittedTransform, limitPhotoTransform, postPhotos, zoomPhotoAround } from './photos.ts';
 import { defaultPollLimits, pollEnded, pollShare, preparePoll } from './polls.ts';
@@ -218,4 +219,10 @@ test('retains the precise unread marker across large notification identifiers', 
   assert.equal((await notificationUnread('fixture', signal)).count, 1);
   assert.equal(await markNotificationsRead('fixture', later), later);
   assert.equal((await notificationUnread('fixture', signal)).count, 0);
+});
+
+test('keeps an HTML post excerpt readable without empty trailing lines', () => {
+  assert.equal(postSnippet('<p>Read &amp; reply</p><p>中文<br>正文</p>'), 'Read & reply 中文 正文');
+  assert.equal(postSnippet('<p><br> </p>'), '');
+  assert.equal(postSnippet('文本 with <strong>formatting</strong>'), '文本 with formatting');
 });

@@ -1,4 +1,4 @@
-import { DomUtils, parseDocument } from 'htmlparser2';
+import { parseDocument } from 'htmlparser2';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
 import { Image, Text } from 'react-native';
@@ -34,10 +34,6 @@ function renderNode(node: HtmlNode, key: string, onLink: (url: string) => void, 
     return node.attribs.alt ?? '';
   }
   return <Text key={key}>{children}{node.name === 'p' || node.name === 'li' || node.name === 'blockquote' ? '\n' : ''}</Text>;
-}
-
-export function postSnippet(html: string) {
-  return DomUtils.innerText(parseDocument(html)).replace(/\s+/g, ' ').trim();
 }
 
 export function PostText({ html, onLink, world = 'inner', style, ...props }: TextProps & { html: string; onLink: (url: string) => void; world?: 'inner' | 'outer' }) {

@@ -9,7 +9,7 @@ import { signIn } from './Screen';
 import type { StackNav } from './Screen';
 import { Discover } from './Discover';
 import type { DiscoveryMode } from './Discover';
-import { postSnippet } from './PostText';
+import { postSnippet } from './postSnippet';
 import { FeedTabs } from './Timeline';
 import { Action, Feedback, IconButton, t, usePalette } from './ui';
 
