@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FeedPicker, PageHeader } from '../shell/layout';
@@ -10,8 +10,7 @@ import type { BrowseKind } from '../outer/Browse';
 import type { CommentTarget } from '../outer/commentApi';
 import type { PostPhoto } from './photos';
 import type { World } from '../shell/navigation';
-import { postSnippet } from './postSnippet';
-import type { ReplyTarget } from './reply';
+import { ReplyEntry } from './ReplyEntry';
 import { Timeline } from './Timeline';
 import { t, usePalette } from './ui';
 
@@ -34,7 +33,7 @@ export type Routes = {
   Graph: undefined;
   Browse: { kind: BrowseKind; tagId?: string; title?: string };
   Thread: { id: string };
-  Compose: { reply?: ReplyTarget };
+  Compose: undefined;
   EditPost: { id: string };
   Web: { url: string };
   Photos: { photos: PostPhoto[]; selectedId: string };
@@ -56,18 +55,6 @@ export function signIn(auth: InnerSession, after?: () => void) {
   void auth.signIn().then(ok => { if (ok) after?.(); });
 }
 
-export function openComposer(navigation: Pick<StackNav, 'push'>, auth: InnerSession, status?: Status) {
-  const reply: ReplyTarget | undefined = status && {
-    id: status.id, visibility: status.visibility, account: status.account,
-    preview: status.spoiler_text || postSnippet(status.content) ||
-      (status.media_attachments.length ? t('媒体附件', 'Media attachments') :
-        status.poll ? t('投票', 'Poll') : status.quote ? t('引用推文', 'Quoted post') : ''),
-  };
-  const open = () => navigation.push('Compose', { reply });
-  if (auth.session) open();
-  else signIn(auth, open);
-}
-
 export function InnerScreen({ navigation, auth, onLink, posted, visible, accountAction }: {
   navigation: StackNav;
   auth: InnerSession;
@@ -77,6 +64,7 @@ export function InnerScreen({ navigation, auth, onLink, posted, visible, account
   posted?: Status;
 }) {
   const palette = usePalette();
+  const reply = useContext(ReplyEntry);
   const [selection, setSelection] = useState<Feed>();
   const account = auth.session?.account;
   const selected = chooseInnerFeed(selection, Boolean(account));
@@ -107,7 +95,7 @@ export function InnerScreen({ navigation, auth, onLink, posted, visible, account
           <Timeline key={`${account?.id ?? 'guest'}:${key}`} feed={key} active={visible && key === selected}
             bottomSpace={16} token={auth.session?.token}
             onOpen={id => navigation.push('Thread', { id })}
-            onReply={status => openComposer(navigation, auth, status)}
+            onReply={reply}
             onLink={onLink}
             onPhotos={(photos, selectedId) => navigation.push('Photos', { photos, selectedId })}
             posted={posted}

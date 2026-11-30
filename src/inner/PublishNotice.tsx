@@ -6,7 +6,7 @@ import { t, usePalette } from './ui';
 
 export function PublishNotice({ id, kind, open, dismiss, inline = false }: {
   id: string;
-  kind: 'post' | 'reply' | 'edit';
+  kind: 'post' | 'edit';
   open: (id: string) => void;
   dismiss: () => void;
   inline?: boolean;
@@ -18,10 +18,10 @@ export function PublishNotice({ id, kind, open, dismiss, inline = false }: {
     <View testID="rinspace-publish-notice" style={[styles.notice, inline ? styles.inline : styles.toast,
       { backgroundColor: inline ? palette.background : palette.accent }]}>
       <Text accessibilityLiveRegion="polite" style={[styles.label, { color: foreground }]}>
-        {kind === 'reply' ? t('已回复', 'Reply sent') : kind === 'edit' ? t('已保存修改', 'Changes saved') : t('已发布', 'Post published')}
+        {kind === 'edit' ? t('已保存修改', 'Changes saved') : t('已发布', 'Post published')}
       </Text>
       <Pressable accessibilityRole="button" testID="rinspace-view-published-post" onPress={() => { dismiss(); open(id); }} style={styles.button}>
-        <Text style={{ color: foreground, fontWeight: '700' }}>{kind === 'reply' ? t('查看回复', 'View reply') : t('查看推文', 'View post')}</Text>
+        <Text style={{ color: foreground, fontWeight: '700' }}>{t('查看推文', 'View post')}</Text>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={t('关闭提示', 'Dismiss')} onPress={dismiss} style={styles.button}>
         <Feather name="x" size={17} color={foreground} />
