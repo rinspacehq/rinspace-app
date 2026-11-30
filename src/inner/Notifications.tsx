@@ -247,6 +247,22 @@ function NotificationAvatar({ account, profile }: { account: Account; profile: (
 
 function PushSettings({ token, close }: { token: string; close: () => void }) {
   const palette = usePalette();
+  return <Modal transparent animationType="fade" onRequestClose={close}>
+    <SafeAreaView style={styles.scrim} edges={['bottom', 'left', 'right']}>
+      <Pressable accessibilityLabel={t('关闭', 'Close')} style={StyleSheet.absoluteFill} onPress={close} />
+      <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: palette.surface }]}>
+        <View style={styles.settingsRow}>
+          <Text accessibilityRole="header" style={[styles.settingsTitle, { color: palette.text }]}>{t('通知设置', 'Notification settings')}</Text>
+          <IconButton name="x" label={t('关闭', 'Close')} onPress={close} />
+        </View>
+        <ReplyNotificationSettings token={token} />
+      </View>
+    </SafeAreaView>
+  </Modal>;
+}
+
+export function ReplyNotificationSettings({ token }: { token: string }) {
+  const palette = usePalette();
   const [enabled, setEnabled] = useState(false);
   const [registered, setRegistered] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -289,28 +305,19 @@ function PushSettings({ token, close }: { token: string; close: () => void }) {
     }
   }
 
-  return <Modal transparent animationType="fade" onRequestClose={close}>
-    <SafeAreaView style={styles.scrim} edges={['bottom', 'left', 'right']}>
-      <Pressable accessibilityLabel={t('关闭', 'Close')} style={StyleSheet.absoluteFill} onPress={close} />
-      <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: palette.surface }]}>
-        <View style={styles.settingsRow}>
-          <Text accessibilityRole="header" style={[styles.settingsTitle, { color: palette.text }]}>{t('通知设置', 'Notification settings')}</Text>
-          <IconButton name="x" label={t('关闭', 'Close')} onPress={close} />
-        </View>
-        <View style={styles.settingsRow}>
-          <Text style={{ color: palette.text, flex: 1 }}>{t('系统回复通知', 'Reply notifications')}</Text>
-          <Switch accessibilityLabel={t('系统回复通知', 'Reply notifications')} value={registered}
-            disabled={!enabled || busy} onValueChange={value => void update(value)} />
-        </View>
-        {(error || (!enabled && !busy)) && <Text style={{ color: palette.secondary }}>
-          {error ?? (pushBuildReady ? t('服务器暂未启用系统通知', 'System notifications aren’t enabled on the server')
-            : t('此版本支持 App 内通知，系统推送尚未配置。', 'In-app notifications are available. System push hasn’t been configured for this build.'))}
-        </Text>}
-        {denied && <Action label={t('打开系统设置', 'Open system settings')}
-          onPress={() => void Linking.openSettings().catch(() => undefined)} />}
-      </View>
-    </SafeAreaView>
-  </Modal>;
+  return <>
+    <View style={styles.settingsRow}>
+      <Text style={{ color: palette.text, flex: 1 }}>{t('系统回复通知', 'Reply notifications')}</Text>
+      <Switch accessibilityLabel={t('系统回复通知', 'Reply notifications')} value={registered}
+        disabled={!enabled || busy} onValueChange={value => void update(value)} />
+    </View>
+    {(error || (!enabled && !busy)) && <Text style={{ color: palette.secondary }}>
+      {error ?? (pushBuildReady ? t('服务器暂未启用系统通知', 'System notifications aren’t enabled on the server')
+        : t('此版本支持 App 内通知，系统推送尚未配置。', 'In-app notifications are available. System push hasn’t been configured for this build.'))}
+    </Text>}
+    {denied && <Action label={t('打开系统设置', 'Open system settings')}
+      onPress={() => void Linking.openSettings().catch(() => undefined)} />}
+  </>;
 }
 
 const styles = StyleSheet.create({

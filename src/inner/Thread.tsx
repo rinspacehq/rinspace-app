@@ -1,3 +1,4 @@
+import Feather from '@expo/vector-icons/Feather';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -20,7 +21,7 @@ export function Thread({ id, token, accountId, requireAccount, reply, open, link
   open: (id: string) => void;
   link: (url: string) => void;
   photos: OpenPhotos;
-  posted?: Status;
+  posted?: readonly Status[];
 }) {
   const palette = usePalette();
   const [status, setStatus] = useState<Status>();
@@ -91,11 +92,11 @@ export function Thread({ id, token, accountId, requireAccount, reply, open, link
       ? <Feedback message={t('暂时无法加载上下文', 'Couldn’t load the conversation')} retry={() => setContextAttempt(value => value + 1)} />
       : status && contextState === 'loading' ? <Feedback loading /> : undefined} />
     {status && <View style={[styles.replyBar, { backgroundColor: palette.surface, borderTopColor: palette.line }]}>
-      <Pressable accessibilityRole="button" testID="rinspace-thread-reply-button" onPress={() => reply(status)}
+      <Pressable accessibilityRole="button" accessibilityLabel={t(`回复 @${status.account.acct}`, `Reply to @${status.account.acct}`)}
+        testID="rinspace-thread-reply-button" onPress={() => reply(status)}
         style={({ pressed }) => [styles.replyButton, { backgroundColor: palette.background, borderColor: palette.line, opacity: pressed ? 0.65 : 1 }]}>
-        <Text numberOfLines={1} style={{ color: palette.accent, fontSize: 15, fontWeight: '600' }}>
-          {t(`回复 @${status.account.acct}`, `Reply to @${status.account.acct}`)}
-        </Text>
+        <Feather name="message-circle" size={17} color={palette.accent} />
+        <Text numberOfLines={1} style={{ color: palette.secondary, fontSize: 15, flexShrink: 1 }}>{t('写回复…', 'Write a reply…')}</Text>
       </Pressable>
     </View>}
   </View>;
@@ -109,6 +110,6 @@ const styles = StyleSheet.create({
   marker: { height: 2 },
   earlier: { padding: 10 },
   replyBar: { paddingHorizontal: 12, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth },
-  replyButton: { width: '100%', maxWidth: 760, alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 14,
+  replyButton: { width: '100%', maxWidth: 760, alignSelf: 'center', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14,
     borderWidth: StyleSheet.hairlineWidth, borderRadius: 22 },
 });

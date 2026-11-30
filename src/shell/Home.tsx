@@ -76,9 +76,21 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
       case 'recent':
         navigation.push('RecentArticles');
         break;
+      case 'profile':
+        if (inner && account) navigation.push('Profile', { acct: account.acct });
+        else if (!inner) navigation.push('OuterProfile');
+        break;
+      case 'bookmarks':
+        navigation.push('Bookmarks');
+        break;
+      case 'creator':
+        navigation.push('CreatorCenter');
+        break;
+      case 'settings':
+        navigation.push('AppSettings', { world });
+        break;
       case 'navigate':
-        if (action.path === '/bookmarks?world=inner') navigation.push('Bookmarks');
-        else if (action.path === '/explore?world=inner') navigation.push('Web', { url: action.path });
+        if (action.path === '/explore?world=inner') navigation.push('Web', { url: action.path });
         else link(new URL(action.path, siteOrigin).href);
         break;
     }
