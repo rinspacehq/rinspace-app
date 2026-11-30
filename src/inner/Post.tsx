@@ -5,11 +5,11 @@ import Svg, { Polygon } from 'react-native-svg';
 
 import { secureUrl, statusContent } from './api';
 import type { Status } from './api';
-import { postPhotos } from './photos';
 import type { OpenPhotos } from './photos';
 import { t, usePalette } from './ui';
 import { siteOrigin } from '../navigation';
 import { PollCard } from './PollCard';
+import { PostMedia } from './PostMedia';
 import { PostText } from './PostText';
 import { useReactions } from './useReactions';
 
@@ -40,7 +40,6 @@ export function Post({ item, onOpen, onReply, onLink, onPhotos, detail, token, a
   const quote = status.quote?.quoted_status;
   const quotedContent = quote?.spoiler_text || (!quote?.sensitive ? quote?.content : undefined);
   const date = timestamp.format(new Date(status.created_at));
-  const photos = status.sensitive && !showMedia ? [] : postPhotos(status.media_attachments);
   const shareUrl = status.visibility === 'public' || status.visibility === 'unlisted' ? `${siteOrigin}/p/${status.id}` : undefined;
   function react(action: 'favourite' | 'reblog' | 'bookmark') {
     if (!token) {
@@ -100,28 +99,7 @@ export function Post({ item, onOpen, onReply, onLink, onPhotos, detail, token, a
                 <Text style={{ color: palette.accent }}>{t('显示敏感媒体', 'Show sensitive media')}</Text>
               </Pressable>
             ) : (
-              <View style={status.media_attachments.length ? styles.media : undefined}>
-                {status.media_attachments.map((media, index) => {
-                  const thumb = secureUrl(media.preview_url) ?? secureUrl(media.url);
-                  const original = secureUrl(media.url);
-                  if (!original) return null;
-                  const isPhoto = media.type === 'image';
-                  const singlePhoto = status.media_attachments.length === 1 && photos[0];
-                  const label = isPhoto ? t(`打开第 ${index + 1} 张图片`, `Open image ${index + 1}`) : t('打开媒体', 'Open media');
-                  return (
-                    <Pressable key={media.id} accessibilityRole="button"
-                      accessibilityLabel={media.description ? `${label} · ${media.description}` : label}
-                      testID={isPhoto ? `rinspace-open-photo-${media.id}` : undefined}
-                      onPress={() => isPhoto ? onPhotos(photos, media.id) : onLink(original)}
-                      style={[styles.mediaTile, { backgroundColor: palette.background }, singlePhoto && {
-                        height: undefined, maxHeight: 324, flexBasis: '100%', aspectRatio: singlePhoto.aspect ?? 1.7,
-                      }]}>
-                      {thumb ? <Image resizeMode={isPhoto ? 'contain' : 'cover'} source={{ uri: thumb }} style={StyleSheet.absoluteFill} /> : null}
-                      {media.type !== 'image' && <Feather name="play-circle" size={30} color="#fff" />}
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <PostMedia attachments={status.media_attachments} onPhotos={onPhotos} onLink={onLink} />
             )}
           </>}
           <View style={styles.actions}>
@@ -173,8 +151,6 @@ const styles = StyleSheet.create({
   name: { fontSize: 15, fontWeight: '700' },
   content: { marginTop: 7, fontSize: 16, lineHeight: 24 },
   textAction: { minHeight: 42, justifyContent: 'center', gap: 5 },
-  media: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 7 },
-  mediaTile: { flexGrow: 1, flexBasis: '47%', height: 146, alignItems: 'center', justifyContent: 'center', borderRadius: 10, overflow: 'hidden' },
   quote: { gap: 5, borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 10, marginVertical: 3 },
   actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   metric: { minHeight: 44, minWidth: 36, flexDirection: 'row', gap: 5, alignItems: 'center' },

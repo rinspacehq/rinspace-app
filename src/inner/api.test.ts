@@ -6,7 +6,7 @@ import { nextReaction } from './reactions.ts';
 import { markNotificationsRead, mergeInbox, newerNotification, notificationMarker, notificationPage, notificationUnread } from './notificationApi.ts';
 import { postSnippet } from './postSnippet.ts';
 import { conversationRows } from './conversation.ts';
-import { fittedTransform, limitPhotoTransform, postPhotos, zoomPhotoAround } from './photos.ts';
+import { fittedTransform, limitPhotoTransform, mediaGap, mediaRows, postPhotos, zoomPhotoAround } from './photos.ts';
 import { defaultPollLimits, pollEnded, pollShare, preparePoll } from './polls.ts';
 
 test('accepts only the exact app callback with the matching, unique OAuth state and code', () => {
@@ -139,6 +139,18 @@ test('keeps the image order and metadata while ignoring unsafe and non-image att
     { id: '2', uri: safe.url, preview: safe.preview_url, description: 'Shared photo', aspect: 2 },
     { id: '4', uri: safe.url, preview: undefined, description: 'Shared photo', aspect: 2 },
   ]);
+});
+
+test('lays out landscape and portrait previews at their own aspect ratios on the same row', () => {
+  const width = 326;
+  const [[landscape, portrait]] = mediaRows([4 / 3, 3 / 4], width);
+  assert.equal(landscape.height, portrait.height);
+  assert.equal(landscape.width / landscape.height, 4 / 3);
+  assert.equal(portrait.width / portrait.height, 3 / 4);
+  assert.ok(Math.abs(landscape.width + portrait.width + mediaGap - width) < 0.01);
+  assert.deepEqual(mediaRows([1, 1, 1], width).map(row => row.length), [3]);
+  assert.deepEqual(mediaRows([1, 1, 1, 1], width).map(row => row.length), [2, 2]);
+  assert.deepEqual(mediaRows([8, 1 / 4], width), [[{ width, height: width / 8 }], [{ width: 81, height: 324 }]]);
 });
 
 test('anchors zoom at the touch point and limits pan to the displayed photo dimensions', () => {
