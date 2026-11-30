@@ -205,6 +205,9 @@ def check_inner_conversations():
 def check_inner_photos():
     original_post = '117500807061398108'
     open_publication(f'/p/{original_post}')
+    find_control(set(), 'rinspace-open-photo-117500800035093674', timeout=45)
+    find_control(set(), 'rinspace-open-photo-117500802150067062', timeout=45)
+    capture('37-native-complete-photo-previews')
     tap(find_control(set(), 'rinspace-open-photo-117500802150067062', timeout=45))
     find_control({'2 / 2'}, timeout=25)
     find_control(set(), 'rinspace-photo-zoom', timeout=55)

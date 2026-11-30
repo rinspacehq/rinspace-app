@@ -114,9 +114,9 @@ export function Post({ item, onOpen, onReply, onLink, onPhotos, detail, token, a
                       testID={isPhoto ? `rinspace-open-photo-${media.id}` : undefined}
                       onPress={() => isPhoto ? onPhotos(photos, media.id) : onLink(original)}
                       style={[styles.mediaTile, { backgroundColor: palette.background }, singlePhoto && {
-                        height: undefined, flexBasis: '100%', aspectRatio: Math.max(1.2, Math.min(2.2, singlePhoto.aspect ?? 1.7)),
+                        height: undefined, maxHeight: 324, flexBasis: '100%', aspectRatio: singlePhoto.aspect ?? 1.7,
                       }]}>
-                      {thumb ? <Image resizeMode="cover" source={{ uri: thumb }} style={StyleSheet.absoluteFill} /> : null}
+                      {thumb ? <Image resizeMode={isPhoto ? 'contain' : 'cover'} source={{ uri: thumb }} style={StyleSheet.absoluteFill} /> : null}
                       {media.type !== 'image' && <Feather name="play-circle" size={30} color="#fff" />}
                     </Pressable>
                   );

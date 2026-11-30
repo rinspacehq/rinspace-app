@@ -19,7 +19,7 @@ const tabs: { key: RootTab | 'publish'; icon: Icon; label: string }[] = [
   { key: 'notifications', icon: 'bell', label: t('通知', 'Notifications') },
 ];
 
-export function RootFrame({ children, tab, drawerOpen, openDrawer, select, homeHint, publish, publishBusy }: {
+export function RootFrame({ children, tab, drawerOpen, openDrawer, select, homeHint, publish, publishBusy, notificationCount }: {
   children: ReactNode;
   tab: RootTab;
   drawerOpen: boolean;
@@ -28,6 +28,7 @@ export function RootFrame({ children, tab, drawerOpen, openDrawer, select, homeH
   homeHint?: string;
   publish: () => void;
   publishBusy?: boolean;
+  notificationCount?: number;
 }) {
   const palette = usePalette();
   const { width } = useWindowDimensions();
@@ -54,7 +55,7 @@ export function RootFrame({ children, tab, drawerOpen, openDrawer, select, homeH
       onPanResponderTerminate: () => { start = undefined; },
     });
   }, [drawerOpen, focused, openDrawer, wide, width]);
-  const bar = <NavigationBar wide={wide} tab={tab} select={select} homeHint={homeHint} publish={publish} publishBusy={publishBusy} />;
+  const bar = <NavigationBar wide={wide} tab={tab} select={select} homeHint={homeHint} publish={publish} publishBusy={publishBusy} notificationCount={notificationCount} />;
 
   return <SafeAreaView edges={['top', 'right', 'left', 'bottom']} style={[styles.safe, {
     backgroundColor: palette.surface, flexDirection: wide ? 'row' : 'column',
@@ -67,8 +68,8 @@ export function RootFrame({ children, tab, drawerOpen, openDrawer, select, homeH
   </SafeAreaView>;
 }
 
-function NavigationBar({ wide, tab, select, homeHint, publish, publishBusy }: {
-  wide: boolean; tab?: RootTab; select: (tab: RootTab) => void; homeHint?: string; publish: () => void; publishBusy?: boolean;
+function NavigationBar({ wide, tab, select, homeHint, publish, publishBusy, notificationCount }: {
+  wide: boolean; tab?: RootTab; select: (tab: RootTab) => void; homeHint?: string; publish: () => void; publishBusy?: boolean; notificationCount?: number;
 }) {
   const palette = usePalette();
   return <View testID={wide ? 'rinspace-navigation-rail' : 'rinspace-bottom-bar'}
@@ -79,8 +80,9 @@ function NavigationBar({ wide, tab, select, homeHint, publish, publishBusy }: {
         const color = selected ? palette.accent : palette.secondary;
         const publishing = item.key === 'publish';
         const disabled = publishing && Boolean(publishBusy);
+        const unread = item.key === 'notifications' ? notificationCount ?? 0 : 0;
         return <Pressable key={item.key} accessibilityRole={publishing ? 'button' : 'tab'}
-          disabled={disabled} accessibilityState={publishing ? { disabled } : { selected }} accessibilityLabel={item.label}
+          disabled={disabled} accessibilityState={publishing ? { disabled } : { selected }} accessibilityLabel={unread ? t(`通知，${unread} 条未读`, `Notifications, ${unread} unread`) : item.label}
           accessibilityHint={item.key === 'home' ? homeHint : undefined}
           testID={`rinspace-tab-${item.key}`} style={({ pressed }) => [
             styles.tabItem, wide && styles.railItem, { backgroundColor: pressed ? palette.background : 'transparent', opacity: disabled ? 0.55 : 1 },
@@ -91,6 +93,10 @@ function NavigationBar({ wide, tab, select, homeHint, publish, publishBusy }: {
           }}>
           <View style={[styles.tabIcon, selected && { backgroundColor: palette.background }]}>
             <Feather name={item.icon} size={20} color={color} />
+            {unread > 0 && <View testID="rinspace-inbox-badge" pointerEvents="none"
+              style={[styles.unreadBadge, { backgroundColor: palette.accent, borderColor: palette.surface }]}>
+              <Text style={{ color: palette.onAccent, fontSize: 10, fontWeight: '700' }}>{unread >= 100 ? '99+' : unread}</Text>
+            </View>}
           </View>
           <Text numberOfLines={1} style={{ color, fontSize: 11, fontWeight: selected ? '700' : '500' }}>{item.label}</Text>
         </Pressable>;
@@ -182,6 +188,8 @@ const styles = StyleSheet.create({
   tabIcon: { minWidth: 40, height: 27, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   header: { minHeight: 54, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 11, borderBottomWidth: StyleSheet.hairlineWidth },
   title: { flex: 1, fontSize: 20, fontWeight: '700' },
+  unreadBadge: { position: 'absolute', top: -2, end: -5, paddingHorizontal: 4, minWidth: 15, minHeight: 15,
+    alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1 },
   account: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 34, height: 34, borderRadius: 17 },
   picker: { flexDirection: 'row', minHeight: 44, maxWidth: '47%', alignItems: 'center', gap: 4, paddingHorizontal: 5 },
