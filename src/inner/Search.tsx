@@ -167,7 +167,7 @@ export function InnerSearch({ auth, navigation, accountAction, active = true, on
       keyExtractor={item => item.kind === 'profile' ? `profile:${item.acct}` : item.kind === 'topic' ? `topic:${item.name}` : `post:${item.id}`}
       renderSectionHeader={filter === 'all' ? ({ section }) => <Text accessibilityRole="header" style={[styles.section,
         { color: palette.secondary, backgroundColor: palette.background }]}>{section.title}</Text> : undefined}
-      renderItem={({ item }) => <Pressable accessibilityRole="button" onPress={() => open(item)}
+      renderItem={({ item }) => <Pressable accessibilityRole="button" testID={`rinspace-search-result-${item.kind}`} onPress={() => open(item)}
         style={({ pressed }) => [styles.row, { backgroundColor: pressed ? palette.background : palette.surface, borderBottomColor: palette.line }]}>
         {item.avatar ? <Image source={{ uri: item.avatar }} style={styles.avatar} /> : null}
         <View style={styles.result}>

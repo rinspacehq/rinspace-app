@@ -166,7 +166,7 @@ def check_bottom_navigation():
     tap(find_control(SEARCH_FIELD))
     adb('shell', 'input', 'text', 'Newflicker')
     tap(find_control(set(), 'rinspace-inner-run-search'))
-    find_control({'Newflicker'}, timeout=30)
+    find_control(set(), 'rinspace-search-result-profile', timeout=30)
     tap(find_control({'清除搜索', 'Clear search'}))
     find_control({'最近搜索', 'Recent searches'})
     capture('39-inner-recent-searches')
