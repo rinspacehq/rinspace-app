@@ -5,8 +5,9 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { HeaderHeightContext } from '@react-navigation/elements';
 import { usePreventRemove } from '@react-navigation/native';
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { BackHandler, Image, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { siteOrigin } from '../navigation';
 import { ApiError, postJson, request } from './api';
@@ -123,6 +124,7 @@ export function Compose({ account, token, reply, navigation, close, onPosted }: 
 } & ComposePresentation) {
   const palette = usePalette();
   const headerHeight = useContext(HeaderHeightContext) ?? 0;
+  const { bottom } = useSafeAreaInsets();
   const storageKey = `@rinspace/drafts/${account.id}/${reply?.id ?? 'post'}`;
   const recipient = reply && reply.account.id !== account.id ? `@${reply.account.acct}` : undefined;
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -143,6 +145,20 @@ export function Compose({ account, token, reply, navigation, close, onPosted }: 
       onPosted(sent);
     }
   }, [busy, onPosted, sent]);
+
+  const closeDraft = useCallback(() => {
+    if (close && !working.current && !sent) void pending.current.catch(() => undefined).then(close);
+  }, [close, sent]);
+
+  useEffect(() => {
+    if (!close) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (visibilityOpen) setVisibilityOpen(false);
+      else closeDraft();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [close, closeDraft, visibilityOpen]);
 
   useEffect(() => {
     let ignore = false;
@@ -367,29 +383,23 @@ export function Compose({ account, token, reply, navigation, close, onPosted }: 
       setReload(value => value + 1);
     } : undefined} />;
 
-  if (reply && close) {
-    const closeDraft = () => {
-      if (working.current || sent) return;
-      void pending.current.catch(() => undefined).then(close);
-    };
-    return <Modal transparent animationType="slide" onRequestClose={visibilityOpen ? () => setVisibilityOpen(false) : closeDraft}>
-      <KeyboardAvoidingView style={styles.sheetBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable accessible={false} onPress={closeDraft} style={StyleSheet.absoluteFill} />
-        <View testID="rinspace-reply-sheet" accessibilityViewIsModal style={[styles.sheet, { backgroundColor: palette.surface }]}>
-          <View testID="rinspace-reply-context" style={[styles.sheetHeader, { borderBottomColor: palette.line }]}>
-            <View style={styles.replyPreview}>
-              <Text style={{ color: palette.text, fontWeight: '600' }} numberOfLines={1}>{t('回复给', 'Replying to')} @{reply.account.acct}</Text>
-              {!!reply.preview && <Text numberOfLines={1} style={{ color: palette.secondary }}>{reply.preview}</Text>}
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('关闭回复', 'Close reply')} testID="rinspace-close-reply"
-              onPress={closeDraft} disabled={Boolean(busy || sent)} style={styles.close}>
-              <Feather name="x" size={20} color={palette.secondary} />
-            </Pressable>
+  if (reply) {
+    return <KeyboardAvoidingView style={styles.sheetBackdrop} behavior="padding">
+      <Pressable accessible={false} onPress={closeDraft} style={StyleSheet.absoluteFill} />
+      <View testID="rinspace-reply-sheet" accessibilityViewIsModal style={[styles.sheet, { backgroundColor: palette.surface, paddingBottom: bottom }]}>
+        <View testID="rinspace-reply-context" style={[styles.sheetHeader, { borderBottomColor: palette.line }]}>
+          <View style={styles.replyPreview}>
+            <Text style={{ color: palette.text, fontWeight: '600' }} numberOfLines={1}>{t('回复给', 'Replying to')} @{reply.account.acct}</Text>
+            {!!reply.preview && <Text numberOfLines={1} style={{ color: palette.secondary }}>{reply.preview}</Text>}
           </View>
-          {editor}
+          <Pressable accessibilityRole="button" accessibilityLabel={t('关闭回复', 'Close reply')} testID="rinspace-close-reply"
+            onPress={closeDraft} disabled={Boolean(busy || sent)} style={styles.close}>
+            <Feather name="x" size={20} color={palette.secondary} />
+          </Pressable>
         </View>
-      </KeyboardAvoidingView>
-    </Modal>;
+        {editor}
+      </View>
+    </KeyboardAvoidingView>;
   }
 
   return <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={headerHeight}>
@@ -409,7 +419,7 @@ const styles = StyleSheet.create({
   page: { padding: 16, gap: 14 },
   input: { minHeight: 144, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 12, fontSize: 17, lineHeight: 24 },
   replySend: { paddingHorizontal: 15, alignItems: 'center', borderRadius: 22 },
-  sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0005' },
+  sheetBackdrop: { ...StyleSheet.absoluteFill, zIndex: 1, elevation: 9, justifyContent: 'flex-end', backgroundColor: '#0003' },
   sheet: { alignSelf: 'center', width: '100%', maxWidth: 680, borderTopStartRadius: 18, borderTopEndRadius: 18, flexShrink: 1, overflow: 'hidden' },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', paddingStart: 16, paddingEnd: 6, paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
