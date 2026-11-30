@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ApiError, request, secureUrl } from './api';
-import type { Account, ProfileView, StatusFeed } from './api';
+import type { Account, AccountConnection, ProfileView, StatusFeed } from './api';
 import type { InnerSession } from './auth';
 import { PostText } from './PostText';
 import { openComposer, signIn } from './Screen';
@@ -84,9 +84,9 @@ function ProfileFeeds({ account, ...props }: SocialPage & { account: Account }) 
     [key, { kind: 'profile', id: account.id, view: key } satisfies StatusFeed])) as Record<ProfileView, StatusFeed>, [account.id]);
   const active = account.show_media === false && selected === 'media' ? 'posts' : selected;
   const follow = useFollowAction(props.auth, account.id);
-  const counts = [
-    { name: t('正在关注', 'Following'), value: account.following_count },
-    { name: t('关注者', 'Followers'), value: account.followers_count },
+  const counts: { name: string; value?: number; kind?: AccountConnection }[] = [
+    { name: t('正在关注', 'Following'), value: account.following_count, kind: 'following' },
+    { name: t('关注者', 'Followers'), value: account.followers_count, kind: 'followers' },
     { name: t('推文', 'Posts'), value: account.statuses_count },
   ];
   const header = <View>
@@ -105,9 +105,17 @@ function ProfileFeeds({ account, ...props }: SocialPage & { account: Account }) 
       </View>
       {account.note ? <PostText html={account.note} onLink={props.onLink} selectable style={styles.bio} /> : null}
       <View style={styles.counts}>
-        {counts.map(({ name, value }) => value !== undefined && <Text key={name} style={{ color: palette.secondary }}>
-          <Text style={{ color: palette.text, fontWeight: '700' }}>{number.format(value)}</Text> {name}
-        </Text>)}
+        {counts.map(({ name, value, kind }) => {
+          if (value === undefined) return null;
+          const label = <Text style={{ color: kind ? palette.accent : palette.secondary }}>
+            <Text style={{ color: palette.text, fontWeight: '700' }}>{number.format(value)}</Text> {name}
+          </Text>;
+          return kind ? <Pressable key={name} accessibilityRole="button" testID={`rinspace-profile-${kind}`}
+            onPress={() => props.navigation.push('AccountConnections', { id: account.id, acct: account.acct, kind })}
+            style={({ pressed }) => [styles.count, { opacity: pressed ? 0.6 : 1 }]}>
+            {label}
+          </Pressable> : <View key={name} style={styles.count}>{label}</View>;
+        })}
       </View>
       {follow}
     </View>
@@ -193,5 +201,6 @@ const styles = StyleSheet.create({
   name: { fontSize: 22, fontWeight: '700' },
   bio: { fontSize: 15, lineHeight: 21 },
   counts: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  count: { minHeight: 44, justifyContent: 'center' },
   stateButton: { alignSelf: 'center', minHeight: 44, justifyContent: 'center' },
 });

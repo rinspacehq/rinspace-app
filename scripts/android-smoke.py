@@ -166,6 +166,42 @@ def check_bottom_navigation():
     print('The guest drawer opened to the right and closed to the left. Home returned from Notifications without switching worlds.', flush=True)
 
 
+def check_inner_conversations():
+    open_publication('/p/117442606284185568')
+    find_control(set(), 'rinspace-poll-summary-2', timeout=40)
+    find_control({'50%'})
+    capture('30-native-poll-results')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+
+    open_publication('/p/117468908900365335')
+    find_control(set(), 'rinspace-thread-reply-117468908900365335', timeout=40)
+    find_control(set(), 'rinspace-open-status-117468907445185428')
+    capture('31-native-thread-parent')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+
+    open_publication('/p/117364563997968988')
+    quoted = find_control(set(), 'rinspace-quoted-post-117360450753306813', timeout=40)
+    tap(quoted)
+    find_control(set(), 'rinspace-current-status-117360450753306813')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    capture('32-native-quote-card')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+
+    open_publication('/@lunifans?world=inner')
+    tap(find_control(set(), 'rinspace-profile-followers'))
+    find_control(set(), 'rinspace-connection-')
+    capture('33-native-followers')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    tap(find_control(set(), 'rinspace-profile-following'))
+    tap(find_control(set(), 'rinspace-connection-'))
+    find_control(PROFILE)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    find_control(set(), INNER_PAGE)
+    print('Android displayed poll results, linked the thread parent, opened a quote, and browsed following and followers.', flush=True)
+
+
 def check_tablet_rail():
     original = adb('shell', 'wm', 'density').decode()
     override = re.search(r'Override density: (\d+)', original)
@@ -232,6 +268,7 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             capture('09-native-profile-replies')
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             find_control(set(), NATIVE_POST)
+            check_inner_conversations()
             position = find_control(set(), HOME_TAB)
         else:
             capture('01-inner')

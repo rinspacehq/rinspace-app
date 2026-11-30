@@ -7,6 +7,7 @@ import { secureUrl, statusContent } from './api';
 import type { Status } from './api';
 import { t, usePalette } from './ui';
 import { siteOrigin } from '../navigation';
+import { PollCard } from './PollCard';
 import { PostText } from './PostText';
 import { useReactions } from './useReactions';
 
@@ -33,7 +34,9 @@ export function Post({ item, onOpen, onReply, onLink, onPhoto, detail, token, ac
   const profileUrl = `${siteOrigin}/@${encodeURIComponent(status.account.acct)}?world=inner`;
   const avatar = secureUrl(status.account.avatar_static);
   const collapsed = status.spoiler_text && !revealed;
+  const openPost = onOpen && !detail ? () => onOpen(status.id) : undefined;
   const quote = status.quote?.quoted_status;
+  const quotedContent = quote?.spoiler_text || (!quote?.sensitive ? quote?.content : undefined);
   const date = timestamp.format(new Date(status.created_at));
   const shareUrl = status.visibility === 'public' || status.visibility === 'unlisted' ? `${siteOrigin}/p/${status.id}` : undefined;
   function react(action: 'favourite' | 'reblog' | 'bookmark') {
@@ -60,9 +63,9 @@ export function Post({ item, onOpen, onReply, onLink, onPhoto, detail, token, ac
               <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>{status.account.display_name || status.account.acct}</Text>
               <Text numberOfLines={1} style={{ color: palette.secondary }}>@{status.account.acct}</Text>
             </Pressable>
-            <Pressable accessibilityRole={onOpen ? 'button' : undefined} onPress={onOpen ? () => onOpen(status.id) : undefined}
-              accessibilityLabel={onOpen ? t('打开会话', 'Open conversation') : undefined}
-              testID={onOpen ? `rinspace-open-status-${status.id}` : detail ? `rinspace-current-status-${status.id}` : undefined}
+            <Pressable accessibilityRole={openPost ? 'button' : undefined} onPress={openPost}
+              accessibilityLabel={openPost ? t('打开会话', 'Open conversation') : undefined}
+              testID={detail ? `rinspace-current-status-${status.id}` : openPost ? `rinspace-open-status-${status.id}` : undefined}
               style={styles.timestamp}>
               <Text style={{ color: palette.secondary, fontSize: 12 }}>{date}</Text>
             </Pressable>
@@ -75,14 +78,20 @@ export function Post({ item, onOpen, onReply, onLink, onPhoto, detail, token, ac
           ) : null}
           {!collapsed && <>
             {status.content ? <PostText html={status.content} onLink={onLink} selectable={detail}
-              onPress={onOpen ? () => onOpen(status.id) : undefined} style={styles.content}
+              onPress={openPost} style={styles.content}
               numberOfLines={detail ? undefined : 12} /> : null}
-            {status.poll?.options.map((option, index) => <Text key={index}
-              style={[styles.quote, { color: palette.text, borderColor: palette.line }]}>{option.title}</Text>)}
-            {quote && onOpen && <Pressable accessibilityRole="button" onPress={() => onOpen(quote.id)}
-              style={[styles.quote, { borderColor: palette.line }]}>
-              <Text style={{ color: palette.accent }}>{t('查看引用推文', 'View quoted post')} · @{quote.account.acct}</Text>
-            </Pressable>}
+            {Boolean(status.poll?.options.length) && status.poll && <PollCard key={`${accountId ?? 'guest'}:${status.poll.id}`} initial={status.poll}
+              token={token} accountId={accountId} requireAccount={requireAccount} />}
+            {status.quote && onOpen ? quote ? <Pressable accessibilityRole="button"
+              accessibilityLabel={t('打开引用推文', 'Open quoted post')} testID={`rinspace-quoted-post-${quote.id}`}
+              onPress={() => onOpen(quote.id)} style={[styles.quote, { borderColor: palette.line }]}>
+              <Text style={{ color: palette.accent, fontWeight: '600' }} numberOfLines={1}>@{quote.account.acct}</Text>
+              {quotedContent ? quote.spoiler_text ? <Text style={{ color: palette.text }} numberOfLines={2}>{quotedContent}</Text>
+                : <PostText html={quotedContent} onLink={onLink} numberOfLines={3} /> :
+                <Text style={{ color: palette.secondary }}>{t('查看引用推文', 'View quoted post')}</Text>}
+            </Pressable> : <View style={[styles.quote, { borderColor: palette.line }]}>
+              <Text style={{ color: palette.secondary }}>{t('引用推文不可用', 'Quoted post unavailable')}</Text>
+            </View> : null}
             {status.sensitive && status.media_attachments.length > 0 && !showMedia ? (
               <Pressable accessibilityRole="button" onPress={() => setShowMedia(true)} style={styles.textAction}>
                 <Text style={{ color: palette.accent }}>{t('显示敏感媒体', 'Show sensitive media')}</Text>
@@ -157,7 +166,7 @@ const styles = StyleSheet.create({
   textAction: { minHeight: 42, justifyContent: 'center', gap: 5 },
   media: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 7 },
   mediaTile: { flexGrow: 1, flexBasis: '47%', height: 146, alignItems: 'center', justifyContent: 'center', borderRadius: 10, overflow: 'hidden' },
-  quote: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 10, marginVertical: 3 },
+  quote: { gap: 5, borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 10, marginVertical: 3 },
   actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   metric: { minHeight: 44, minWidth: 36, flexDirection: 'row', gap: 5, alignItems: 'center' },
 });

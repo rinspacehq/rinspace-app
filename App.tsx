@@ -20,6 +20,7 @@ import { useInnerSession } from './src/inner/auth';
 import { Compose } from './src/inner/Compose';
 import { openComposer, signIn } from './src/inner/Screen';
 import type { Routes, StackNav } from './src/inner/Screen';
+import { AccountConnections } from './src/inner/AccountConnections';
 import { Profile, Topic } from './src/inner/Profile';
 import { Thread } from './src/inner/Thread';
 import { Bookmarks } from './src/inner/Bookmarks';
@@ -49,7 +50,7 @@ const pageCopy = isChinese
   ? { loading: '正在加载页面…', failed: '暂时无法加载页面', detail: '请检查网络连接后重试。', retry: '重试' }
   : { loading: 'Loading the page…', failed: 'Couldn’t load the page', detail: 'Check your connection and try again.', retry: 'Retry' };
 
-const detailsWithTabs = new Set<keyof Routes>(['AppInfo', 'RecentArticles', 'Article', 'BookReader', 'Graph', 'Browse', 'Bookmarks', 'Profile', 'InnerTopic', 'Thread']);
+const detailsWithTabs = new Set<keyof Routes>(['AppInfo', 'RecentArticles', 'Article', 'BookReader', 'Graph', 'Browse', 'Bookmarks', 'Profile', 'AccountConnections', 'InnerTopic', 'Thread']);
 
 function RinspaceSite({ initialUrl, onInner }: { initialUrl: string; onInner: () => void }) {
   const web = useRef<WebView<unknown>>(null);
@@ -356,6 +357,12 @@ function Navigation() {
         <Stack.Screen name="Profile" options={{ title: t('个人主页', 'Profile') }}>
           {({ navigation, route }) => <Profile key={route.params.acct} acct={route.params.acct} auth={auth}
             navigation={navigation} onLink={url => openLink(navigation, url)} />}
+        </Stack.Screen>
+        <Stack.Screen name="AccountConnections" options={({ route }) => ({
+          title: route.params.kind === 'followers' ? t('关注者', 'Followers') : t('正在关注', 'Following'),
+        })}>
+          {({ navigation, route }) => <AccountConnections {...route.params} token={auth.session?.token}
+            open={acct => navigation.push('Profile', { acct })} authenticate={() => signIn(auth)} />}
         </Stack.Screen>
         <Stack.Screen name="InnerTopic" options={({ route }) => ({ title: `#${route.params.name}` })}>
           {({ navigation, route }) => <Topic name={route.params.name} auth={auth}

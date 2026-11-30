@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FeedPicker, PageHeader } from '../shell/layout';
-import type { Feed, Status } from './api';
+import type { AccountConnection, Feed, Status } from './api';
 import type { InnerSession } from './auth';
 import type { BrowseKind } from '../outer/Browse';
 import type { CommentTarget } from '../outer/commentApi';
@@ -20,6 +20,7 @@ export type Routes = {
   MarkdownPublish: undefined;
   Bookmarks: undefined;
   Profile: { acct: string };
+  AccountConnections: { id: string; acct: string; kind: AccountConnection };
   InnerTopic: { name: string };
   AppInfo: undefined;
   RecentArticles: undefined;
