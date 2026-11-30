@@ -7,7 +7,8 @@ import { siteOrigin } from '../navigation';
 import { ApiError, callbackCode, oauthRedirect, postJson, request, scopes } from './api';
 import type { Account, AppRegistration } from './api';
 
-const registrationKey = 'rinspace.inner.app.v3';
+const legacyRegistrationKey = 'rinspace.inner.app.v3';
+const registrationKey = 'rinspace.inner.app.v4';
 const tokenKey = 'rinspace.inner.token.v3';
 const storageOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 const accountPath = '/api/v1/accounts/verify_credentials';
@@ -15,6 +16,7 @@ const accountPath = '/api/v1/accounts/verify_credentials';
 interface Session {
   token: string;
   account: Account;
+  app?: AppRegistration;
 }
 
 async function registration(): Promise<AppRegistration> {
@@ -68,8 +70,8 @@ async function beginLogin() {
   try {
     if (typeof token !== 'string' || !token) throw new Error('Missing access token');
     const account = await request<Account>(accountPath, {}, token);
-    await SecureStore.setItemAsync(tokenKey, token, storageOptions);
-    return { token, account };
+    await SecureStore.setItemAsync(tokenKey, JSON.stringify({ token, app }), storageOptions);
+    return { token, account, app };
   } catch (error) {
     if (token) await revoke(app, token).catch(() => undefined);
     throw error;
@@ -88,8 +90,10 @@ export function useInnerSession() {
     setBusy('restore');
     setError(null);
     try {
-      const token = await SecureStore.getItemAsync(tokenKey, storageOptions);
-      if (token) setSession({ token, account: await request<Account>(accountPath, {}, token) });
+      const saved = await SecureStore.getItemAsync(tokenKey, storageOptions);
+      if (!saved) return;
+      const { token, app } = saved.startsWith('{') ? JSON.parse(saved) as Pick<Session, 'token' | 'app'> : { token: saved };
+      setSession({ token, app, account: await request<Account>(accountPath, {}, token) });
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) {
         setSession(null);
@@ -129,7 +133,8 @@ export function useInnerSession() {
     setBusy('logout');
     setError(null);
     try {
-      await revoke(await registration(), session.token);
+      const legacy = session.app ? null : await SecureStore.getItemAsync(legacyRegistrationKey, storageOptions);
+      if (session.app || legacy) await revoke(session.app ?? JSON.parse(legacy!) as AppRegistration, session.token);
       await SecureStore.deleteItemAsync(tokenKey, storageOptions);
       setSession(null);
       return true;

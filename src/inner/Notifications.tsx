@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ComponentProps, ReactElement } from 'react';
-import { AppState, FlatList, Image, Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { AppState, FlatList, Image, Linking, Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, secureUrl } from './api';
@@ -251,6 +251,7 @@ function PushSettings({ token, close }: { token: string; close: () => void }) {
   const [registered, setRegistered] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [denied, setDenied] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -258,8 +259,10 @@ function PushSettings({ token, close }: { token: string; close: () => void }) {
       setBusy(true);
       void pushStatus(token).then(status => {
         if (active) { setEnabled(status.enabled); setRegistered(status.registered); }
-      }).catch(() => {
-        if (active) setError(t('暂时无法获取推送设置', 'Couldn’t load push settings'));
+      }).catch(reason => {
+        if (active) setError(reason instanceof ApiError && reason.status === 404
+          ? t('服务器暂未启用系统通知', 'System notifications aren’t enabled on the server')
+          : t('暂时无法获取推送设置', 'Couldn’t load push settings'));
       }).finally(() => { if (active) setBusy(false); });
     }
     return () => { active = false; };
@@ -269,9 +272,11 @@ function PushSettings({ token, close }: { token: string; close: () => void }) {
     if (busy) return;
     setBusy(true);
     setError(undefined);
+    setDenied(false);
     try {
       if (value) {
         if (!await enableReplyPush(token)) {
+          setDenied(true);
           setError(t('系统通知权限未开启', 'Notification permission is off'));
           return;
         }
@@ -298,8 +303,11 @@ function PushSettings({ token, close }: { token: string; close: () => void }) {
             disabled={!enabled || busy} onValueChange={value => void update(value)} />
         </View>
         {(error || (!enabled && !busy)) && <Text style={{ color: palette.secondary }}>
-          {error ?? t('此版本暂未启用系统推送', 'System push is unavailable in this build')}
+          {error ?? (pushBuildReady ? t('服务器暂未启用系统通知', 'System notifications aren’t enabled on the server')
+            : t('此版本支持 App 内通知，系统推送尚未配置。', 'In-app notifications are available. System push hasn’t been configured for this build.'))}
         </Text>}
+        {denied && <Action label={t('打开系统设置', 'Open system settings')}
+          onPress={() => void Linking.openSettings().catch(() => undefined)} />}
       </View>
     </SafeAreaView>
   </Modal>;

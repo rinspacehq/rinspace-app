@@ -1,7 +1,7 @@
 import { siteOrigin } from '../navigation.ts';
 
 export const oauthRedirect = 'com.rinspace.app://oauth';
-export const scopes = 'read:accounts read:statuses read:bookmarks read:notifications read:follows read:search write:statuses write:media write:favourites write:bookmarks write:follows';
+export const scopes = 'read:accounts read:statuses read:bookmarks read:notifications read:follows read:search write:statuses write:media write:favourites write:bookmarks write:follows write:mutes write:reports';
 
 export interface Account {
   id: string;
@@ -48,8 +48,11 @@ export interface Status {
   account: Account;
   content: string;
   created_at: string;
+  edited_at?: string | null;
   url: string | null;
+  card?: { url: string; title: string; description?: string; author_name?: string } | null;
   sensitive: boolean;
+  language?: string | null;
   spoiler_text: string;
   media_attachments: Attachment[];
   in_reply_to_id?: string | null;
@@ -70,6 +73,10 @@ export type Feed = 'trending' | 'live' | 'following';
 
 export function chooseInnerFeed(selection: Feed | undefined, signedIn: boolean): Feed {
   return selection && (signedIn || selection !== 'following') ? selection : 'trending';
+}
+
+export function followingResumeBound(id: string | null) {
+  return id && /^[1-9]\d{0,18}$/.test(id) ? (BigInt(id) + 1n).toString() : undefined;
 }
 export type ProfileView = 'posts' | 'replies' | 'media';
 export type StatusFeed = Feed | { kind: 'profile'; id: string; view: ProfileView } | { kind: 'tag'; name: string };

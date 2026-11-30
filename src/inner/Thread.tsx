@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ApiError, request, statusPath } from './api';
 import type { Status } from './api';
@@ -63,7 +63,8 @@ export function Thread({ id, token, accountId, requireAccount, reply, open, link
   const earlier = Math.max(0, context.ancestors.length - 1);
   const unavailable = targetError === 404 || targetError === 403;
 
-  return <FlatList style={{ backgroundColor: palette.background }} data={rows} keyExtractor={({ post }) => post.id}
+  return <View style={{ flex: 1 }}>
+    <FlatList style={{ backgroundColor: palette.background }} data={rows} keyExtractor={({ post }) => post.id}
     contentContainerStyle={styles.thread}
     renderItem={({ item: { post, parent, indent } }) => {
       const current = post.id === id;
@@ -88,7 +89,16 @@ export function Thread({ id, token, accountId, requireAccount, reply, open, link
       }} />}
     ListFooterComponent={status && contextState === 'failed'
       ? <Feedback message={t('暂时无法加载上下文', 'Couldn’t load the conversation')} retry={() => setContextAttempt(value => value + 1)} />
-      : status && contextState === 'loading' ? <Feedback loading /> : undefined} />;
+      : status && contextState === 'loading' ? <Feedback loading /> : undefined} />
+    {status && <View style={[styles.replyBar, { backgroundColor: palette.surface, borderTopColor: palette.line }]}>
+      <Pressable accessibilityRole="button" testID="rinspace-thread-reply-button" onPress={() => reply(status)}
+        style={({ pressed }) => [styles.replyButton, { backgroundColor: palette.background, borderColor: palette.line, opacity: pressed ? 0.65 : 1 }]}>
+        <Text numberOfLines={1} style={{ color: palette.accent, fontSize: 15, fontWeight: '600' }}>
+          {t(`回复 @${status.account.acct}`, `Reply to @${status.account.acct}`)}
+        </Text>
+      </Pressable>
+    </View>}
+  </View>;
 }
 
 const styles = StyleSheet.create({
@@ -98,4 +108,7 @@ const styles = StyleSheet.create({
   replyTo: { paddingHorizontal: 14, paddingTop: 8, fontSize: 13 },
   marker: { height: 2 },
   earlier: { padding: 10 },
+  replyBar: { paddingHorizontal: 12, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth },
+  replyButton: { width: '100%', maxWidth: 760, alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 14,
+    borderWidth: StyleSheet.hairlineWidth, borderRadius: 22 },
 });

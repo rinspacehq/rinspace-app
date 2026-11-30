@@ -30,6 +30,7 @@ export type Routes = {
   Browse: { kind: BrowseKind; tagId?: string; title?: string };
   Thread: { id: string };
   Compose: { reply?: ReplyTarget };
+  EditPost: { id: string };
   Web: { url: string };
   Photos: { photos: PostPhoto[]; selectedId: string };
 };

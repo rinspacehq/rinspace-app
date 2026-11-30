@@ -24,6 +24,9 @@ import { AccountConnections } from './src/inner/AccountConnections';
 import { Profile, Topic } from './src/inner/Profile';
 import { Thread } from './src/inner/Thread';
 import { PhotoGallery } from './src/inner/PhotoGallery';
+import { PublishNotice } from './src/inner/PublishNotice';
+import { EditPost } from './src/inner/EditPost';
+import { PostChangesProvider, usePostChanges } from './src/inner/PostActions';
 import { Bookmarks } from './src/inner/Bookmarks';
 import { listenToReplies } from './src/inner/replyPush';
 import { nativeTarget } from './src/nativeLinks';
@@ -262,6 +265,8 @@ function Navigation() {
     return () => { mounted = false; links.remove(); removePush(); back.remove(); };
   }, [chooseWorld, nav, openTarget, selectSection, selectTab]);
   const [posted, setPosted] = useState<{ status: Status; parent?: string }>();
+  const [publishNotice, setPublishNotice] = useState<{ id: string; account: string; kind: 'post' | 'reply' | 'edit' }>();
+  const dismissPublishNotice = useCallback(() => setPublishNotice(undefined), []);
   const currentPost = posted?.status.account.id === auth.session?.account.id ? posted : undefined;
   const baseTheme = palette.dark ? DarkTheme : DefaultTheme;
   const theme = { ...baseTheme, colors: {
@@ -299,6 +304,8 @@ function Navigation() {
       if (next) openTarget(next);
     }}>
       <StatusBar style={palette.dark ? 'light' : 'dark'} />
+      <PostChangesProvider account={auth.session?.account.id}>
+      <View style={styles.screen}>
       <Stack.Navigator screenOptions={{ headerBackButtonDisplayMode: 'minimal', headerTintColor: palette.accent }}
         screenLayout={({ children, route, navigation }) => detailsWithTabs.has(route.name) ?
           <DetailFrame publish={() => publish(navigation)} publishBusy={world === 'inner' && Boolean(auth.busy)} select={next => {
@@ -378,12 +385,20 @@ function Navigation() {
         </Stack.Screen>
         <Stack.Screen name="Compose" options={({ route }) => ({ title: route.params.reply ? t('回复', 'Reply') : t('发推文', 'New post') })}>
           {({ navigation, route }) => auth.session ? <Compose
-            account={auth.session.account} token={auth.session.token} reply={route.params.reply}
+            account={auth.session.account} token={auth.session.token} reply={route.params.reply} navigation={navigation}
             onPosted={status => {
               setPosted({ status, parent: route.params.reply?.id });
+              setPublishNotice({ id: status.id, account: status.account.id, kind: route.params.reply ? 'reply' : 'post' });
               navigation.goBack();
             }} /> : <Feedback loading={auth.busy === 'login'} message={t('登录后继续', 'Sign in to continue')}
             retry={auth.busy ? undefined : () => signIn(auth)} />}
+        </Stack.Screen>
+        <Stack.Screen name="EditPost" options={{ title: t('编辑推文', 'Edit post') }}>
+          {({ navigation, route }) => auth.session ? <EditPostScreen id={route.params.id} accountId={auth.session.account.id}
+            token={auth.session.token} onSaved={status => {
+              setPublishNotice({ id: status.id, account: status.account.id, kind: 'edit' });
+              navigation.goBack();
+            }} /> : <Feedback message={t('请先登录', 'Sign in first')} />}
         </Stack.Screen>
         <Stack.Screen name="Photos" options={{ title: t('图片', 'Photos'),
           headerStyle: { backgroundColor: '#101418' }, headerTintColor: '#f5f7fa', headerShadowVisible: false,
@@ -394,8 +409,22 @@ function Navigation() {
           {({ navigation, route }) => <RinspaceSite initialUrl={route.params.url} onInner={() => { chooseWorld('inner'); selectTab('home'); navigation.popToTop(); }} />}
         </Stack.Screen>
       </Stack.Navigator>
+      {publishNotice && publishNotice.account === auth.session?.account.id && <PublishNotice id={publishNotice.id}
+        kind={publishNotice.kind} open={id => nav.navigate('Thread', { id })} dismiss={dismissPublishNotice} />}
+      </View>
+      </PostChangesProvider>
     </NavigationContainer>
   );
+}
+
+function EditPostScreen({ id, accountId, token, onSaved }: {
+  id: string;
+  accountId: string;
+  token: string;
+  onSaved: (status: Status) => void;
+}) {
+  const { update } = usePostChanges();
+  return <EditPost id={id} accountId={accountId} token={token} onSaved={status => { update(status); onSaved(status); }} />;
 }
 
 export default function App() {

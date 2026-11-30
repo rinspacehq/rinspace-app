@@ -1,9 +1,10 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ReactElement } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { readPublicCache, writePublicCache } from '../publicCache';
-import { ApiError, mergeStatuses, timeline } from './api';
+import { ApiError, followingResumeBound, mergeStatuses, timeline } from './api';
 import type { StatusFeed, Status } from './api';
 import type { OpenPhotos } from './photos';
 import { Post } from './Post';
@@ -28,6 +29,23 @@ export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto
   const [items, setItems] = useState<Status[]>([]);
   const [loading, setLoading] = useState<'replace' | 'append' | null>('replace');
   const [failure, setFailure] = useState<'replace' | 'append' | 'login' | null>(null);
+  const [resumed, setResumed] = useState(false);
+  const positionKey = token && accountId && feed === 'following' ? `@rinspace/following-position/${accountId}` : undefined;
+  const list = useRef<FlatList<Status>>(null);
+  const tracking = useRef({ active, positionKey, resumed, loading });
+  useEffect(() => { tracking.current = { active, positionKey, resumed, loading }; });
+  const lastPosition = useRef<{ key: string; id: string }>(undefined);
+  const viewability = useRef({ itemVisiblePercentThreshold: 15, minimumViewTime: 300 }).current;
+  const remember = useRef(({ viewableItems }: { viewableItems: { item: Status; index?: number | null }[] }) => {
+    const { active, positionKey, resumed, loading } = tracking.current;
+    if (!active || !positionKey || loading === 'replace') return;
+    const top = viewableItems[0];
+    if (!top || typeof top.index !== 'number') return;
+    const id = top.index === 0 && !resumed ? '' : top.item.id;
+    if (lastPosition.current?.key === positionKey && lastPosition.current.id === id) return;
+    lastPosition.current = { key: positionKey, id };
+    void AsyncStorage.setItem(positionKey, id).catch(() => undefined);
+  }).current;
   const cursor = useRef<string | undefined>(undefined);
   const offset = useRef(0);
   const more = useRef(true);
@@ -36,7 +54,7 @@ export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto
     ? `inner-profile:${feed.id}:${feed.view}` : `inner-topic:${feed.name}`;
   const initialized = useRef(false);
 
-  const load = useCallback(async (mode: 'replace' | 'append') => {
+  const load = useCallback(async (mode: 'replace' | 'append', restore = false) => {
     if (mode === 'append' && (current.current || !more.current || !cursor.current)) return;
     current.current?.abort();
     const request = new AbortController();
@@ -50,8 +68,14 @@ export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto
         if (request.signal.aborted) return;
         if (saved) setItems(saved);
       }
-      const page = await timeline(feed, mode === 'append' ? cursor.current : undefined, request.signal, token);
+      const saved = restore && positionKey ? await AsyncStorage.getItem(positionKey).catch(() => null) : null;
       if (request.signal.aborted) return;
+      const bound = followingResumeBound(saved);
+      let resumedPage = bound ? await timeline(feed, bound, request.signal, token) : undefined;
+      if (!resumedPage?.length) resumedPage = undefined;
+      const page = resumedPage ?? await timeline(feed, mode === 'append' ? cursor.current : undefined, request.signal, token);
+      if (request.signal.aborted) return;
+      if (mode === 'replace') setResumed(Boolean(resumedPage));
       offset.current = (mode === 'replace' ? 0 : offset.current) + page.length;
       const next = feed === 'trending' ? String(offset.current) : page.at(-1)?.id;
       more.current = page.length > 0 && next !== (mode === 'append' ? cursor.current : undefined);
@@ -72,12 +96,12 @@ export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto
         setLoading(null);
       }
     }
-  }, [cacheKey, feed, token]);
+  }, [cacheKey, feed, positionKey, token]);
 
   useEffect(() => {
     if (active && !initialized.current) {
       initialized.current = true;
-      void load('replace');
+      void load('replace', true);
     }
   }, [active, load]);
 
@@ -96,12 +120,21 @@ export function Timeline({ active, feed, token, onOpen, onReply, onLink, onPhoto
   return (
     <View style={[StyleSheet.absoluteFill, !active && styles.hidden]} pointerEvents={active ? 'auto' : 'none'} importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
       <FlatList
+        ref={list}
         data={items}
         contentContainerStyle={bottomSpace ? { paddingBottom: bottomSpace } : undefined}
-        ListHeaderComponent={header}
+        ListHeaderComponent={resumed ? <View style={[styles.resume, { borderBottomColor: palette.line, backgroundColor: palette.surface }]}>
+          <Text style={{ color: palette.secondary, flex: 1 }}>{t('接着上次阅读', 'Continuing where you left off')}</Text>
+          <Pressable accessibilityRole="button" style={styles.latest} testID="rinspace-following-latest" onPress={() => {
+            list.current?.scrollToOffset({ offset: 0, animated: false });
+            void load('replace');
+          }}><Text style={{ color: palette.accent, fontWeight: '600' }}>{t('查看最新', 'See latest')}</Text></Pressable>
+        </View> : header}
         keyExtractor={item => item.id}
         renderItem={({ item }) => <Post item={item} onOpen={onOpen} onReply={onReply} onLink={onLink} onPhotos={onPhotos} accountId={accountId} token={token} requireAccount={requireAccount} />}
         onRefresh={() => void load('replace')}
+        viewabilityConfig={positionKey ? viewability : undefined}
+        onViewableItemsChanged={positionKey ? remember : undefined}
         refreshing={loading === 'replace' && (items.length > 0 || Boolean(header)) && Boolean(current.current)}
         onEndReachedThreshold={0.4}
         onEndReached={() => { if (active && !failure) void load('append'); }}
@@ -135,6 +168,8 @@ export function FeedTabs<K extends string>({ tabs, selected, onSelect }: {
 
 const styles = StyleSheet.create({
   hidden: { opacity: 0 },
+  resume: { borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  latest: { minHeight: 44, justifyContent: 'center' },
   tabs: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
   tab: { flex: 1, minHeight: 45, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2 },
 });

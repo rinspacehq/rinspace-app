@@ -1,16 +1,18 @@
 import Feather from '@expo/vector-icons/Feather';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Image, Keyboard, Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ApiError, searchInner, secureUrl } from './api';
 import type { InnerSession } from './auth';
-import { signIn } from './Screen';
+import { nativeTarget } from '../nativeLinks';
+import { openComposer, signIn } from './Screen';
 import type { StackNav } from './Screen';
 import { Discover } from './Discover';
 import type { DiscoveryMode } from './Discover';
 import { postSnippet } from './postSnippet';
-import { FeedTabs } from './Timeline';
+import { FeedTabs, Timeline } from './Timeline';
 import { Action, Feedback, IconButton, t, usePalette } from './ui';
 
 type Filter = 'all' | 'accounts' | 'statuses' | 'topics';
@@ -26,17 +28,22 @@ const tabs: { key: Filter; text: string }[] = [
   { key: 'topics', text: t('话题', 'Topics') },
 ];
 
-const discovery: { key: DiscoveryMode; text: string }[] = [
+const discovery: { key: DiscoveryMode | 'trending'; text: string }[] = [
+  { key: 'trending', text: t('热门推文', 'Trending posts') },
   { key: 'topics', text: t('话题', 'Topics') },
   { key: 'news', text: t('新闻', 'News') },
 ];
 
-export function InnerSearch({ auth, navigation, accountAction, active = true }: {
-  auth: InnerSession; navigation: StackNav; accountAction?: ReactNode; active?: boolean;
+export function InnerSearch({ auth, navigation, accountAction, active = true, onLink }: {
+  auth: InnerSession; navigation: StackNav; accountAction?: ReactNode; active?: boolean; onLink: (url: string) => void;
 }) {
   const palette = usePalette();
   const token = auth.session?.token;
-  const [discoverMode, selectDiscover] = useState<DiscoveryMode>('topics');
+  const accountId = auth.session?.account.id;
+  const recentKey = `@rinspace/inner-search/${accountId ?? 'guest'}`;
+  const [recent, setRecent] = useState<{ key: string; items: string[] }>();
+  const recentItems = recent?.key === recentKey ? recent.items : [];
+  const [discoverMode, selectDiscover] = useState<DiscoveryMode | 'trending'>('trending');
   const [input, setInput] = useState('');
   const [filter, select] = useState<Filter>('all');
   const [query, submit] = useState('');
@@ -44,6 +51,17 @@ export function InnerSearch({ auth, navigation, accountAction, active = true }: 
   const [result, setResult] = useState<{ data: Awaited<ReturnType<typeof searchInner>>; token?: string }>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<'login' | 'network'>();
+
+  useEffect(() => {
+    let current = true;
+    void AsyncStorage.getItem(recentKey).then(raw => {
+      const stored: unknown = raw ? JSON.parse(raw) : [];
+      const items = Array.isArray(stored) ? stored.filter((item): item is string =>
+        typeof item === 'string' && item.length > 0 && item.length <= 100).slice(0, 3) : [];
+      if (current) setRecent(previous => previous?.key === recentKey ? previous : { key: recentKey, items });
+    }).catch(() => undefined);
+    return () => { current = false; };
+  }, [recentKey]);
 
   useEffect(() => {
     if (!query) return;
@@ -73,10 +91,23 @@ export function InnerSearch({ auth, navigation, accountAction, active = true }: 
     return groups.filter(group => group.data.length && (filter === 'all' || filter === group.kind));
   }, [filter, result, token]);
 
-  function search() {
-    const keyword = input.trim().slice(0, 100);
-    if (!keyword) return;
+  function saveRecent(items: string[]) {
+    setRecent({ key: recentKey, items });
+    void AsyncStorage.setItem(recentKey, JSON.stringify(items)).catch(() => undefined);
+  }
+
+  function search(value = input) {
+    const text = value.trim();
+    if (!text) return;
     Keyboard.dismiss();
+    const target = nativeTarget(text);
+    if (target?.screen === 'Thread') {
+      navigation.push('Thread', { id: target.id });
+      return;
+    }
+    const keyword = text.slice(0, 100);
+    setInput(keyword);
+    saveRecent([keyword, ...recentItems.filter(item => item !== keyword)].slice(0, 3));
     if (keyword !== query) setResult(undefined);
     submit(keyword);
     setAttempt(value => value + 1);
@@ -102,17 +133,33 @@ export function InnerSearch({ auth, navigation, accountAction, active = true }: 
       <TextInput style={[styles.input, { color: palette.text, borderColor: palette.line, backgroundColor: palette.surface }]}
         value={input} onChangeText={setInput} placeholder={t('搜索推文、用户、话题', 'Search posts, people and topics')}
         placeholderTextColor={palette.secondary} accessibilityLabel={t('搜索词', 'Search query')}
-        returnKeyType="search" autoFocus={!accountAction} maxLength={100} onSubmitEditing={search} />
+        returnKeyType="search" autoFocus={!accountAction} maxLength={2048} onSubmitEditing={() => search()} />
       {query && <IconButton name="x" label={t('清除搜索', 'Clear search')}
         onPress={() => { setInput(''); submit(''); setResult(undefined); select('all'); }} />}
-      <IconButton name="search" filled label={t('搜索', 'Search')} disabled={!input.trim()} onPress={search} />
+      <IconButton name="search" filled label={t('搜索', 'Search')} disabled={!input.trim()} onPress={() => search()} testID="rinspace-inner-run-search" />
       {accountAction}
     </View>
     {!query && accountAction ? <>
+      {recentItems.length > 0 && <View style={styles.recent}>
+        <View style={styles.recentHeading}>
+          <Text style={{ color: palette.text, fontWeight: '600' }}>{t('最近搜索', 'Recent searches')}</Text>
+          <Pressable accessibilityRole="button" onPress={() => saveRecent([])} style={styles.clearRecent}>
+            <Text style={{ color: palette.accent }}>{t('清除', 'Clear')}</Text>
+          </Pressable>
+        </View>
+        <View style={styles.chips}>{recentItems.map(item => <Pressable key={item} accessibilityRole="button"
+          onPress={() => search(item)} style={[styles.chip, { backgroundColor: palette.surface, borderColor: palette.line }]}>
+          <Text numberOfLines={1} style={{ color: palette.text }}>{item}</Text>
+        </Pressable>)}</View>
+      </View>}
       <FeedTabs tabs={discovery} selected={discoverMode} onSelect={selectDiscover} />
       <View style={{ flex: 1 }}>
-        {discovery.map(({ key }) => <Discover key={key} mode={key} active={active && discoverMode === key}
-          openTopic={name => navigation.push('InnerTopic', { name })} />)}
+        <Timeline feed="trending" active={active && discoverMode === 'trending'} accountId={accountId} token={token}
+          onOpen={id => navigation.push('Thread', { id })} onReply={post => openComposer(navigation, auth, post)}
+          onLink={onLink} onPhotos={(photos, selectedId) => navigation.push('Photos', { photos, selectedId })}
+          requireAccount={() => signIn(auth)} reauthenticate={() => signIn(auth)} />
+        {(['topics', 'news'] as const).map(key => <Discover key={key} mode={key} active={active && discoverMode === key}
+          openTopic={name => navigation.push('InnerTopic', { name })} openTrending={() => selectDiscover('trending')} />)}
       </View>
     </> : <>
     {query && <FeedTabs tabs={tabs} selected={filter} onSelect={select} />}
@@ -137,6 +184,11 @@ export function InnerSearch({ auth, navigation, accountAction, active = true }: 
 const styles = StyleSheet.create({
   search: { margin: 12, flexDirection: 'row', gap: 8, alignItems: 'center' },
   input: { flex: 1, minWidth: 0, minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, paddingHorizontal: 13, fontSize: 16 },
+  recent: { paddingHorizontal: 14, paddingBottom: 8 },
+  recentHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  clearRecent: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  chips: { flexDirection: 'row', gap: 7 },
+  chip: { maxWidth: '32%', minHeight: 44, paddingHorizontal: 11, justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderRadius: 20 },
   section: { paddingHorizontal: 16, paddingVertical: 9, fontWeight: '600' },
   row: { minHeight: 56, gap: 12, padding: 16, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   result: { flex: 1, gap: 4 },

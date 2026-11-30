@@ -4,7 +4,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { usePreventRemove } from '@react-navigation/native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { siteOrigin } from '../navigation';
@@ -13,7 +13,8 @@ import type { Account, Attachment, InstanceLimits, Status } from './api';
 import { PollEditor } from './PollEditor';
 import { defaultPollLimits, preparePoll } from './polls';
 import type { PollDraft } from './polls';
-import { Action, Feedback, IconButton, t, usePalette } from './ui';
+import type { StackNav } from './Screen';
+import { Feedback, IconButton, t, usePalette } from './ui';
 
 export interface ReplyTarget {
   id: string;
@@ -90,10 +91,11 @@ async function waitForImage(id: string, token: string) {
   throw new Error('Media processing has not finished');
 }
 
-export function Compose({ account, token, reply, onPosted }: {
+export function Compose({ account, token, reply, navigation, onPosted }: {
   account: Account;
   token: string;
   reply?: ReplyTarget;
+  navigation: StackNav;
   onPosted: (status: Status) => void;
 }) {
   const palette = usePalette();
@@ -111,6 +113,7 @@ export function Compose({ account, token, reply, onPosted }: {
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const working = useRef(false);
   const notified = useRef(false);
+  const sendCurrent = useRef<() => void>(() => undefined);
 
   usePreventRemove(busy !== null, () => undefined);
   useEffect(() => {
@@ -257,6 +260,16 @@ export function Compose({ account, token, reply, onPosted }: {
     }
   }
 
+  const sendDisabled = Boolean(busy || sent) || length > textLimit || !canSend;
+  const sendLabel = busy === 'send' ? t('发送中…', 'Sending…') : reply ? t('回复', 'Reply') : t('发布', 'Post');
+  useLayoutEffect(() => { sendCurrent.current = () => void send(); });
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerRight: () => <Pressable accessibilityRole="button" accessibilityState={{ disabled: sendDisabled }}
+      testID="rinspace-send-post" disabled={sendDisabled} onPress={() => sendCurrent.current()} style={styles.send}>
+      <Text style={{ color: sendDisabled ? palette.secondary : palette.accent, fontWeight: '700', fontSize: 16 }}>{sendLabel}</Text>
+    </Pressable> });
+  }, [navigation, palette.accent, palette.secondary, sendDisabled, sendLabel]);
+
   if (!draft) return <Feedback loading={loadingDraft} message={error || undefined} retry={error ? () => {
     setError('');
     setLoadingDraft(true);
@@ -322,8 +335,6 @@ export function Compose({ account, token, reply, onPosted }: {
           {t('在正文里写下要投票的问题', 'Write the poll question in your post')}
         </Text>}
         {error ? <Text accessibilityLiveRegion="polite" style={{ color: palette.secondary }}>{error}</Text> : null}
-        <Action label={busy === 'send' ? t('发送中…', 'Sending…') : reply ? t('回复', 'Reply') : t('发布', 'Post')}
-          disabled={Boolean(busy || sent) || length > textLimit || !canSend} onPress={() => void send()} />
       </ScrollView>
       <Modal visible={visibilityOpen} transparent animationType="fade" onRequestClose={() => setVisibilityOpen(false)}>
         <View style={styles.modal}>
@@ -347,6 +358,7 @@ export function Compose({ account, token, reply, onPosted }: {
 }
 
 const styles = StyleSheet.create({
+  send: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
   page: { padding: 16, gap: 14 },
   input: { minHeight: 144, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 12, fontSize: 17, lineHeight: 24 },
   controls: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },

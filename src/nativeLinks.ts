@@ -14,7 +14,8 @@ export function nativeTarget(raw: string): NativeTarget | undefined {
     const url = new URL(raw);
     if (url.origin !== siteOrigin || url.username || url.password || url.protocol !== 'https:') return;
     const { pathname } = url;
-    const post = /^\/p\/([1-9]\d{0,19})(?:\/[^/]+)?\/?$/.exec(pathname);
+    const post = /^\/p\/([1-9]\d{0,19})(?:\/[^/]+)?\/?$/.exec(pathname)
+      ?? /^\/@[a-z0-9_.-]+\/([1-9]\d{0,19})\/?$/i.exec(pathname);
     if (post) return { screen: 'Thread', id: post[1] };
     const book = /^\/books\/([1-9]\d{0,19})\/read(?:\/[^/]+)?\/?$/.exec(pathname);
     if (book) {
@@ -46,4 +47,8 @@ export function nativeTarget(raw: string): NativeTarget | undefined {
   } catch {
     // App can leave unrecognized links with the system.
   }
+}
+
+export function replyNotificationLink(raw: unknown) {
+  return typeof raw === 'string' && nativeTarget(raw)?.screen === 'Thread' ? raw : undefined;
 }
