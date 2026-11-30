@@ -1,15 +1,14 @@
-import { useEffect, useState } from 'react';
-import { FlatList, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 
-import { mergeStatuses, request, statusPath } from './api';
+import { ApiError, request, statusPath } from './api';
 import type { Status } from './api';
+import { conversationRows } from './conversation';
+import type { ConversationContext } from './conversation';
 import { Post } from './Post';
-import { Action, Feedback, t } from './ui';
+import { Action, Feedback, t, usePalette } from './ui';
 
-interface Context {
-  ancestors: Status[];
-  descendants: Status[];
-}
+const emptyContext: ConversationContext = { ancestors: [], descendants: [] };
 
 export function Thread({ id, token, accountId, requireAccount, reply, open, link, photo, posted }: {
   id: string;
@@ -22,48 +21,80 @@ export function Thread({ id, token, accountId, requireAccount, reply, open, link
   photo: (url: string, description?: string) => void;
   posted?: Status;
 }) {
+  const palette = usePalette();
   const [status, setStatus] = useState<Status>();
-  const [context, setContext] = useState<Context>({ ancestors: [], descendants: [] });
-  const [showAncestors, setShowAncestors] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [error, setError] = useState(false);
+  const [context, setContext] = useState(emptyContext);
+  const [showEarlier, setShowEarlier] = useState(false);
+  const [targetAttempt, setTargetAttempt] = useState(0);
+  const [contextAttempt, setContextAttempt] = useState(0);
+  const [targetError, setTargetError] = useState<number>();
+  const [contextState, setContextState] = useState<'loading' | 'failed' | 'ready'>('loading');
 
   useEffect(() => {
     const abort = new AbortController();
     const options = { signal: abort.signal };
-    setError(false);
-    const load = async () => {
-      try {
-        const target = await request<Status>(statusPath(id), options, token);
-        if (abort.signal.aborted) return;
-        setStatus(target);
-        const next = await request<Context>(`${statusPath(id)}/context`, options, token);
-        if (!abort.signal.aborted) setContext(next);
-      } catch {
-        if (!abort.signal.aborted) setError(true);
-      }
-    };
-    void load();
+    setStatus(undefined);
+    setTargetError(undefined);
+    void request<Status>(statusPath(id), options, token).then(target => {
+      if (!abort.signal.aborted) setStatus(target);
+    }).catch(failure => {
+      if (!abort.signal.aborted) setTargetError(failure instanceof ApiError ? failure.status : 0);
+    });
     return () => abort.abort();
-  }, [id, token, attempt]);
+  }, [id, token, targetAttempt]);
 
-  const items = mergeStatuses(
-    status ? [...(showAncestors ? context.ancestors : []), status, ...context.descendants] : [],
-    posted ? [posted] : [],
-  );
-  return (
-    <FlatList
-      key={id}
-      data={items}
-      keyExtractor={item => item.id}
-      renderItem={({ item }) => <Post item={item} detail={item.id === id} onOpen={item.id === id ? undefined : open} onReply={reply} onLink={link} onPhoto={photo} token={token} accountId={accountId} requireAccount={requireAccount} />}
-      ListHeaderComponent={context.ancestors.length > 0 && !showAncestors ? (
-        <View style={{ padding: 12 }}>
-          <Action label={t('查看上文', 'Show earlier posts')} onPress={() => setShowAncestors(true)} />
-        </View>
-      ) : undefined}
-      ListEmptyComponent={!error ? <Feedback loading /> : undefined}
-      ListFooterComponent={error ? <Feedback message={t('暂时无法加载会话', 'Couldn’t load the conversation')} retry={() => setAttempt(attempt + 1)} /> : undefined}
-    />
-  );
+  useEffect(() => {
+    const abort = new AbortController();
+    setContext(emptyContext);
+    setShowEarlier(false);
+    setContextState('loading');
+    void request<ConversationContext>(`${statusPath(id)}/context`, { signal: abort.signal }, token).then(next => {
+      if (abort.signal.aborted) return;
+      setContext(next);
+      setContextState('ready');
+    }).catch(() => {
+      if (!abort.signal.aborted) setContextState('failed');
+    });
+    return () => abort.abort();
+  }, [id, token, contextAttempt]);
+
+  const rows = useMemo(() => conversationRows(status, context, posted, showEarlier), [status, context, posted, showEarlier]);
+  const earlier = Math.max(0, context.ancestors.length - 1);
+  const unavailable = targetError === 404 || targetError === 403;
+
+  return <FlatList style={{ backgroundColor: palette.background }} data={rows} keyExtractor={({ post }) => post.id}
+    contentContainerStyle={styles.thread}
+    renderItem={({ item: { post, parent, indent } }) => {
+      const current = post.id === id;
+      return <View style={[styles.entry, indent > 0 && styles.nested, { borderColor: palette.line }]}
+        testID={parent ? `rinspace-thread-reply-${post.id}` : undefined}>
+        {parent && <Text numberOfLines={1} style={[styles.replyTo, { color: palette.secondary, backgroundColor: palette.surface }]}>
+          {t('回复', 'Reply to')} @{parent.account.acct}
+        </Text>}
+        {current && <View testID="rinspace-thread-focused" style={[styles.marker, { backgroundColor: palette.accent }]} />}
+        <Post item={post} detail={current} onOpen={open} onReply={reply} onLink={link} onPhoto={photo}
+          token={token} accountId={accountId} requireAccount={requireAccount} />
+      </View>;
+    }}
+    ListHeaderComponent={status && earlier > 0 && !showEarlier ? <View style={styles.earlier}>
+      <Action label={t(`查看更早的 ${earlier} 条推文`, `Show ${earlier} earlier posts`)} onPress={() => setShowEarlier(true)} />
+    </View> : undefined}
+    ListEmptyComponent={targetError === undefined ? <Feedback loading /> : <Feedback
+      message={unavailable ? t('这条推文已不可用', 'This post is unavailable') : t('暂时无法加载推文', 'Couldn’t load the post')}
+      retry={unavailable ? undefined : () => {
+        if (targetError === 401 && token) requireAccount?.();
+        else setTargetAttempt(value => value + 1);
+      }} />}
+    ListFooterComponent={status && contextState === 'failed'
+      ? <Feedback message={t('暂时无法加载上下文', 'Couldn’t load the conversation')} retry={() => setContextAttempt(value => value + 1)} />
+      : status && contextState === 'loading' ? <Feedback loading /> : undefined} />;
 }
+
+const styles = StyleSheet.create({
+  thread: { width: '100%', maxWidth: 800, alignSelf: 'center', paddingBottom: 12 },
+  entry: { borderBottomWidth: StyleSheet.hairlineWidth },
+  nested: { marginStart: 19, borderStartWidth: 2 },
+  replyTo: { paddingHorizontal: 14, paddingTop: 8, fontSize: 13 },
+  marker: { height: 2 },
+  earlier: { padding: 10 },
+});

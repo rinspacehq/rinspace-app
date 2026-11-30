@@ -28,6 +28,18 @@ export interface Attachment {
   description: string | null;
 }
 
+export interface Poll {
+  id: string;
+  expires_at: string | null;
+  expired: boolean;
+  multiple: boolean;
+  votes_count: number;
+  voters_count: number | null;
+  voted?: boolean;
+  own_votes?: number[];
+  options: { title: string; votes_count: number | null }[];
+}
+
 export interface Status {
   id: string;
   account: Account;
@@ -37,6 +49,7 @@ export interface Status {
   sensitive: boolean;
   spoiler_text: string;
   media_attachments: Attachment[];
+  in_reply_to_id?: string | null;
   replies_count: number;
   reblogs_count: number;
   favourites_count: number;
@@ -45,7 +58,7 @@ export interface Status {
   bookmarked?: boolean;
   visibility: 'public' | 'unlisted' | 'private' | 'direct';
   reblog: Status | null;
-  poll?: { options: { title: string }[] } | null;
+  poll?: Poll | null;
   quote?: { quoted_status?: Status | null; state: string } | null;
 }
 
@@ -58,10 +71,18 @@ export interface AppRegistration {
   client_secret: string;
 }
 
+export interface PollLimits {
+  max_options: number;
+  max_characters_per_option: number;
+  min_expiration: number;
+  max_expiration: number;
+}
+
 export interface InstanceLimits {
   configuration: {
     statuses: { max_characters: number; max_media_attachments: number; characters_reserved_per_url: number };
     media_attachments: { image_size_limit: number; supported_mime_types: string[] };
+    polls?: PollLimits;
   };
 }
 
@@ -74,7 +95,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+async function requestWithHeaders<T>(path: string, options: RequestInit, token?: string) {
   const url = new URL(path, siteOrigin);
   if (!path.startsWith('/') || url.origin !== siteOrigin) throw new Error('Invalid API path');
   const headers = new Headers(options.headers);
@@ -88,12 +109,43 @@ export async function request<T>(path: string, options: RequestInit = {}, token?
   try {
     const response = await fetch(url.toString(), { ...options, headers, credentials: 'omit', signal: controller.signal });
     if (!response.ok) throw new ApiError(response.status);
-    if (response.status === 204) return undefined as T;
-    return await response.json() as T;
+    const data = (response.status === 204 ? undefined : await response.json()) as T;
+    return { data, headers: response.headers };
   } finally {
     clearTimeout(timeout);
     options.signal?.removeEventListener('abort', cancel);
   }
+}
+
+export async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+  return (await requestWithHeaders<T>(path, options, token)).data;
+}
+
+export type AccountConnection = 'followers' | 'following';
+
+export async function accountConnections(id: string, kind: AccountConnection, cursor?: string, signal?: AbortSignal, token?: string) {
+  const path = `/api/v1/accounts/${encodeURIComponent(id)}/${kind}`;
+  const query = new URLSearchParams({ limit: '30' });
+  if (cursor) query.set('max_id', cursor);
+  const { data, headers } = await requestWithHeaders<Account[]>(`${path}?${query}`, { signal }, token);
+  const link = headers.get('Link')?.match(/<([^>]+)>\s*;\s*rel="next"/i)?.[1];
+  let next: string | undefined;
+  if (link) {
+    try {
+      const url = new URL(link, siteOrigin);
+      const maxId = url.searchParams.get('max_id');
+      if (url.origin === siteOrigin && !url.username && !url.password && url.pathname === path && maxId !== cursor && /^[1-9]\d*$/.test(maxId ?? '')) {
+        next = maxId ?? undefined;
+      }
+    } catch {
+      // Stop at the current page if the server sends an invalid link.
+    }
+  }
+  return { accounts: data, next };
+}
+
+export function voteInPoll(poll: Poll, choices: number[], token: string) {
+  return postJson<Poll>(`/api/v1/polls/${encodeURIComponent(poll.id)}/votes`, { choices }, token);
 }
 
 export function postJson<T>(path: string, body: object, token?: string, headers?: Record<string, string>) {

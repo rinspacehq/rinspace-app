@@ -2,13 +2,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { usePreventRemove } from '@react-navigation/native';
 import { useEffect, useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { siteOrigin } from '../navigation';
 import { ApiError, postJson, request } from './api';
 import type { Account, Attachment, InstanceLimits, Status } from './api';
+import { PollEditor } from './PollEditor';
+import { defaultPollLimits, preparePoll } from './polls';
+import type { PollDraft } from './polls';
 import { Action, Feedback, IconButton, t, usePalette } from './ui';
 
 export interface ReplyTarget {
@@ -30,6 +34,7 @@ interface Photo {
 interface Draft {
   text: string;
   photos: Photo[];
+  poll?: PollDraft;
   visibility: Status['visibility'];
   key: string;
 }
@@ -92,6 +97,7 @@ export function Compose({ account, token, reply, onPosted }: {
   onPosted: (status: Status) => void;
 }) {
   const palette = usePalette();
+  const headerHeight = useHeaderHeight();
   const storageKey = `@rinspace/drafts/${account.id}/${reply?.id ?? 'post'}`;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [limits, setLimits] = useState<InstanceLimits['configuration']>();
@@ -151,13 +157,16 @@ export function Compose({ account, token, reply, onPosted }: {
   }
 
   const photoLimit = limits?.statuses.max_media_attachments ?? 4;
+  const pollLimits = limits?.polls ?? defaultPollLimits;
+  const poll = draft?.poll ? preparePoll(draft.poll, pollLimits) : undefined;
+  const canSend = Boolean(draft && (draft.poll ? poll && draft.text.trim() && !draft.photos.length : draft.text.trim() || draft.photos.length));
   const textLimit = limits?.statuses.max_characters ?? 500;
   const reserved = limits?.statuses.characters_reserved_per_url ?? 23;
   const counted = (draft?.text.trim() ?? '').replace(/https?:\/\/[^\s]+/gi, 'x'.repeat(reserved));
   const length = Array.from(counted).length;
 
   async function pick() {
-    if (!draft || working.current || draft.photos.length >= photoLimit) return;
+    if (!draft || working.current || draft.poll || draft.photos.length >= photoLimit) return;
     working.current = true;
     setBusy('pick');
     setError('');
@@ -197,7 +206,7 @@ export function Compose({ account, token, reply, onPosted }: {
   }
 
   async function send() {
-    if (!draft || working.current || length > textLimit || (!draft.text.trim() && !draft.photos.length)) return;
+    if (!draft || working.current || length > textLimit || !canSend) return;
     working.current = true;
     setBusy('send');
     setError('');
@@ -232,6 +241,7 @@ export function Compose({ account, token, reply, onPosted }: {
         visibility: requestDraft.visibility,
         in_reply_to_id: reply?.id,
         media_ids: requestDraft.photos.map(photo => photo.mediaId),
+        ...(poll && { poll }),
       }, token, { 'Idempotency-Key': requestDraft.key });
       await AsyncStorage.removeItem(storageKey).catch(() => undefined);
       requestDraft.photos.forEach(deletePhoto);
@@ -257,7 +267,7 @@ export function Compose({ account, token, reply, onPosted }: {
   const allowed = reply ? visibilityOptions.slice(Math.max(0, visibilityOptions.findIndex(option => option.value === reply.visibility))) : visibilityOptions;
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 92 : 0}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
         {reply && <Text style={{ color: palette.secondary }}>{t('回复', 'Reply to')} @{reply.acct}</Text>}
         <TextInput
@@ -291,8 +301,16 @@ export function Compose({ account, token, reply, onPosted }: {
             }} />
           </View>
         ))}
+        {draft.poll && <PollEditor draft={draft.poll} limits={pollLimits} disabled={Boolean(busy)}
+          update={next => { void save({ ...draft, poll: next }, true); }}
+          remove={() => { void save({ ...draft, poll: undefined }, true); }} />}
         <View style={styles.controls}>
-          <IconButton name="image" label={t('选择图片', 'Choose photos')} onPress={() => void pick()} disabled={Boolean(busy) || draft.photos.length >= photoLimit} />
+          <IconButton name="image" label={t('选择图片', 'Choose photos')} onPress={() => void pick()} disabled={Boolean(busy || draft.poll) || draft.photos.length >= photoLimit} />
+          {!draft.poll && <IconButton name="bar-chart-2" label={t('添加投票', 'Add poll')}
+            disabled={Boolean(busy || draft.photos.length) || pollLimits.max_options < 2}
+            onPress={() => { void save({ ...draft, poll: {
+              options: ['', ''], multiple: false, expires_in: Math.min(pollLimits.max_expiration, Math.max(86400, pollLimits.min_expiration)),
+            } }, true); }} />}
           <Pressable accessibilityRole="button" accessibilityLabel={t('切换可见范围', 'Change visibility')}
             disabled={Boolean(busy) || allowed.length === 1}
             onPress={() => setVisibilityOpen(true)}>
@@ -300,9 +318,12 @@ export function Compose({ account, token, reply, onPosted }: {
           </Pressable>
           <Text style={{ color: length > textLimit ? '#b94141' : palette.secondary, marginLeft: 'auto' }}>{length}/{textLimit}</Text>
         </View>
+        {poll && !draft.text.trim() && <Text style={{ color: palette.secondary }}>
+          {t('在正文里写下要投票的问题', 'Write the poll question in your post')}
+        </Text>}
         {error ? <Text accessibilityLiveRegion="polite" style={{ color: palette.secondary }}>{error}</Text> : null}
         <Action label={busy === 'send' ? t('发送中…', 'Sending…') : reply ? t('回复', 'Reply') : t('发布', 'Post')}
-          disabled={Boolean(busy || sent) || length > textLimit || (!draft.text.trim() && !draft.photos.length)} onPress={() => void send()} />
+          disabled={Boolean(busy || sent) || length > textLimit || !canSend} onPress={() => void send()} />
       </ScrollView>
       <Modal visible={visibilityOpen} transparent animationType="fade" onRequestClose={() => setVisibilityOpen(false)}>
         <View style={styles.modal}>
@@ -328,7 +349,7 @@ export function Compose({ account, token, reply, onPosted }: {
 const styles = StyleSheet.create({
   page: { padding: 16, gap: 14 },
   input: { minHeight: 144, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 12, fontSize: 17, lineHeight: 24 },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  controls: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 8, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10 },
   modal: { flex: 1, justifyContent: 'center', padding: 28, backgroundColor: '#0007' },
   visibilityMenu: { alignSelf: 'center', width: '100%', maxWidth: 360, borderRadius: 16, padding: 18, gap: 4 },
