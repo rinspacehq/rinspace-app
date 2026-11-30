@@ -35,7 +35,7 @@ globalThis.fetch = (input, options) => {
   const fixture = headers.get('Authorization') === 'Bearer ' + token;
   const outer = headers.get('Authorization') === 'Bearer ' + outerToken;
   if (url.origin !== 'https://rinspace.com') return fixture || outer ? respond({}, 403) : original(input, options);
-  if (pathname === '/api/v1/trends/statuses') return respond([root]);
+  if (pathname === '/api/v1/trends/statuses' || pathname === '/api/v1/timelines/public') return respond([root]);
   if (pathname === '/api/v1/statuses/' + root.id + '/context' && fixture) return respond({ ancestors: [], descendants: [child, sibling] });
   if (pathname === '/api/v1/statuses' && options?.method === 'POST' && fixture) {
     const body = JSON.parse(String(options.body));

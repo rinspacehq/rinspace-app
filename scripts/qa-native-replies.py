@@ -29,6 +29,8 @@ def drawer():
 
 try:
     control(smoke['INNER_PAGE'])
+    tap(control(smoke['INNER_PAGE']))
+    tap(label('Live feed', '实时动态'))
     tap(control('rinspace-reply-to-118888888888888801'))
     label('What should we read next?')
     control('rinspace-reply-input')
@@ -47,7 +49,6 @@ try:
     label('That sounds good.')
     capture('02-reply-to-nested-post')
     tap(control('rinspace-send-post'))
-    back()
     label('Couldn’t send. Try again. Your draft stays here.', '发送失败，可以重试。草稿会保留在这里。')
     label('That sounds good.')
     capture('03-reply-failed-retains-draft')
@@ -58,6 +59,9 @@ try:
     capture('04-reply-under-original')
     back()
     control(smoke['INNER_PAGE'])
+    control('rinspace-open-status-118888888888888801')
+    assert all(element.get('resource-id', '').split('/')[-1] != 'rinspace-open-status-118888888888888804'
+               for element in ET.parse(output / 'last-window.xml').iter('node'))
 
     drawer()
     control('rinspace-drawer-creator')
