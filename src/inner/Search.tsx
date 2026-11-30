@@ -1,5 +1,4 @@
 import Feather from '@expo/vector-icons/Feather';
-import { DomUtils, parseDocument } from 'htmlparser2';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Image, Keyboard, Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -10,6 +9,7 @@ import { signIn } from './Screen';
 import type { StackNav } from './Screen';
 import { Discover } from './Discover';
 import type { DiscoveryMode } from './Discover';
+import { postSnippet } from './PostText';
 import { FeedTabs } from './Timeline';
 import { Action, Feedback, IconButton, t, usePalette } from './ui';
 
@@ -30,10 +30,6 @@ const discovery: { key: DiscoveryMode; text: string }[] = [
   { key: 'topics', text: t('话题', 'Topics') },
   { key: 'news', text: t('新闻', 'News') },
 ];
-
-function snippet(html: string) {
-  return DomUtils.innerText(parseDocument(html)).replace(/\s+/g, ' ').trim();
-}
 
 export function InnerSearch({ auth, navigation, accountAction, active = true }: {
   auth: InnerSession; navigation: StackNav; accountAction?: ReactNode; active?: boolean;
@@ -71,7 +67,7 @@ export function InnerSearch({ auth, navigation, accountAction, active = true }: 
       { kind: 'accounts', title: t('用户', 'People'), data: data.accounts.map(account => ({ kind: 'profile', acct: account.acct,
         title: account.display_name || account.username, subtitle: `@${account.acct}`, avatar: secureUrl(account.avatar_static) })) },
       { kind: 'statuses', title: t('推文', 'Posts'), data: data.statuses.map(post => ({ kind: 'post', id: post.id,
-        title: post.spoiler_text || snippet(post.content) || t('查看推文', 'Open post'), subtitle: post.account.display_name || post.account.acct })) },
+        title: post.spoiler_text || postSnippet(post.content) || t('查看推文', 'Open post'), subtitle: post.account.display_name || post.account.acct })) },
       { kind: 'topics', title: t('话题', 'Topics'), data: data.hashtags.map(topic => ({ kind: 'topic', name: topic.name, title: `#${topic.name}` })) },
     ];
     return groups.filter(group => group.data.length && (filter === 'all' || filter === group.kind));
