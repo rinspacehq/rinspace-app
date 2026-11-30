@@ -447,6 +447,17 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
         capture('last-screen')
 
 
+def verify_inbox_excerpt(fragment):
+    until = time.monotonic() + 22
+    while time.monotonic() < until:
+        find_control(set(), 'rinspace-tab-notifications', timeout=10)
+        root = ET.parse(OUTPUT / 'last-window.xml')
+        for node in root.iter('node'):
+            if fragment in node.get('text', '') and center_of(node):
+                return
+    raise RuntimeError(f'Expected a visible notification excerpt containing {fragment!r}')
+
+
 def check_inbox_fixture(apk):
     OUTPUT.mkdir(exist_ok=True)
     all_tab = {'全部', 'All'}
@@ -461,9 +472,11 @@ def check_inbox_fixture(apk):
         capture('01-signed-in-trending')
         tap(find_control(set(), 'rinspace-tab-notifications'))
         find_control(mark)
+        verify_inbox_excerpt('Long-form fixture')
         capture('02-grouped-inbox')
         tap(find_control(mention_tab))
         find_control({"Open 测试用户 琳’s profile", '打开 测试用户 琳 的主页'})
+        verify_inbox_excerpt('See you at the next reading group')
         capture('03-mentions')
         tap(find_control(settings))
         find_control({'系统回复通知', 'Reply notifications'})
@@ -475,6 +488,7 @@ def check_inbox_fixture(apk):
         adb('shell', 'cmd', 'uimode', 'night', 'yes')
         tap(find_control(set(), 'rinspace-tab-notifications'))
         find_control(mark)
+        verify_inbox_excerpt('Long-form fixture')
         capture('05-compact-dark-inbox')
         tap(find_control(mark))
         find_control({'通知', 'Notifications'}, 'rinspace-tab-notifications')
@@ -486,6 +500,7 @@ def check_inbox_fixture(apk):
                 break
         else:
             raise RuntimeError('Unread count was not cleared after updating the marker.')
+        verify_inbox_excerpt('Long-form fixture')
         capture('06-all-read')
         print('Android inbox layout passed in a normal and compact viewport, with grouped activity, mentions and unread markers.', flush=True)
     finally:
