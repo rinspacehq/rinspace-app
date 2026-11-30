@@ -5,7 +5,7 @@ import { DarkTheme, DefaultTheme, NavigationContainer, useNavigationContainerRef
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Alert, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Alert, BackHandler, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
@@ -277,7 +277,10 @@ function Navigation() {
   }>();
   const [screenKey, setScreenKey] = useState<string>();
   const dismissPublishNotice = useCallback(() => setPublishNotice(undefined), []);
-  const closeReply = useCallback(() => setReplyDraft(undefined), []);
+  const closeReply = useCallback(() => {
+    Keyboard.dismiss();
+    setReplyDraft(undefined);
+  }, []);
   useEffect(() => {
     if (replyDraft && (replyDraft.screenKey !== screenKey || !auth.session)) closeReply();
   }, [auth.session, closeReply, replyDraft, screenKey]);
@@ -287,6 +290,8 @@ function Navigation() {
     return () => clearTimeout(timer);
   }, [dismissPublishNotice, publishNotice]);
   const activeNotice = publishNotice?.account === auth.session?.account.id ? publishNotice : undefined;
+  const activeReply = replyDraft?.screenKey === screenKey ? replyDraft?.target : undefined;
+  const replying = Boolean(activeReply && auth.session);
   const currentPost = posted?.account.id === auth.session?.account.id ? posted : undefined;
   const currentReplies = recentReplies?.account === auth.session?.account.id ? recentReplies?.items : undefined;
   const baseTheme = palette.dark ? DarkTheme : DefaultTheme;
@@ -371,6 +376,7 @@ function Navigation() {
       <PostChangesProvider account={auth.session?.account.id}>
       <ReplyEntry.Provider value={openReply}>
       <View style={styles.screen}>
+      <View style={styles.screen} accessibilityElementsHidden={replying} importantForAccessibility={replying ? 'no-hide-descendants' : 'auto'}>
       <Stack.Navigator screenOptions={{ headerBackButtonDisplayMode: 'minimal', headerTintColor: palette.accent }}
         screenLayout={({ children, route, navigation }) => detailsWithTabs.has(route.name) ?
           <DetailFrame publish={() => publish(navigation)} publishBusy={world === 'inner' && Boolean(auth.busy)} select={next => {
@@ -491,9 +497,9 @@ function Navigation() {
       </Stack.Navigator>
       {activeNotice && !activeNotice.inline && activeNotice.screenKey === screenKey && <PublishNotice id={activeNotice.id}
         kind={activeNotice.kind} open={id => nav.navigate('Thread', { id })} dismiss={dismissPublishNotice} />}
-      {replyDraft && replyDraft.screenKey === screenKey && auth.session && <Compose
-        key={`${auth.session.account.id}:${replyDraft.target.id}`} account={auth.session.account} token={auth.session.token}
-        reply={replyDraft.target} close={closeReply} onPosted={replyPosted} />}
+      </View>
+      {activeReply && auth.session && <Compose key={`${auth.session.account.id}:${activeReply.id}`}
+        account={auth.session.account} token={auth.session.token} reply={activeReply} close={closeReply} onPosted={replyPosted} />}
       </View>
       </ReplyEntry.Provider>
       </PostChangesProvider>
