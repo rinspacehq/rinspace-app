@@ -330,7 +330,7 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             find_control(set(), INNER_PAGE)
             post = find_control(set(), NATIVE_POST, retry_network=True)
             capture('01-inner')
-            tap((screen_size()[0] * 3 // 100, post[1]))
+            tap((screen_size()[0] // 100, post[1]))
             find_control(CONVERSATION)
             find_control(set(), NATIVE_DETAIL)
             find_control(set(), 'rinspace-thread-reply-button')
