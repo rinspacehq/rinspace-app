@@ -120,7 +120,7 @@ export function useOuterSession() {
       const config = await request<{ issuer: string; mobileClientId?: string; consentEndpoint: string }>(`${api}/config`);
       if (config.issuer !== siteOrigin || config.mobileClientId !== clientId || config.consentEndpoint !== `${siteOrigin}${consentPath}`) {
         setError('unavailable');
-        return;
+        return 'unavailable' as const;
       }
       const state = Crypto.randomUUID() + Crypto.randomUUID();
       const verifier = Crypto.randomUUID() + Crypto.randomUUID();
@@ -143,7 +143,9 @@ export function useOuterSession() {
       }));
       await accept(credentials);
     } catch (reason) {
-      setError(reason instanceof ApiError && [404, 503].includes(reason.status) ? 'unavailable' : 'failed');
+      const unavailable = reason instanceof ApiError && [404, 503].includes(reason.status);
+      setError(unavailable ? 'unavailable' : 'failed');
+      if (unavailable) return 'unavailable' as const;
     } finally {
       setBusy(false);
     }

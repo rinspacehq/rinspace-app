@@ -298,7 +298,9 @@ function Navigation() {
 
   function signInOuter(navigation: StackNav) {
     if (outer.error === 'unavailable') navigation.push('Web', { url: '/me' });
-    else void outer.signIn();
+    else void outer.signIn().then(result => {
+      if (result === 'unavailable' && navigation.isFocused()) navigation.push('Web', { url: '/me' });
+    });
   }
 
   return (
