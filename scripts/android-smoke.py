@@ -456,7 +456,7 @@ def check_inbox_fixture(apk):
     try:
         adb('install', '-r', apk, timeout=90)
         adb('shell', 'am', 'start', '-W', '-n', f'{APP_ID}/.MainActivity')
-        find_control({'切换列表，当前当前热门', 'Change feed, current: Trending'})
+        find_control({'切换列表，当前热门', 'Change feed, current: Trending'})
         find_control({'通知，100 条未读', 'Notifications, 100 unread'})
         capture('01-signed-in-trending')
         tap(find_control(set(), 'rinspace-tab-notifications'))
@@ -473,6 +473,7 @@ def check_inbox_fixture(apk):
         find_control(mark)
         adb('shell', 'wm', 'density', '525')
         adb('shell', 'cmd', 'uimode', 'night', 'yes')
+        tap(find_control(set(), 'rinspace-tab-notifications'))
         find_control(mark)
         capture('05-compact-dark-inbox')
         tap(find_control(mark))
