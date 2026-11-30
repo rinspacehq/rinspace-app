@@ -4,6 +4,7 @@ import { accountConnections, callbackCode, request, searchInner, timeline, voteI
 import type { Poll, Status } from './api.ts';
 import { nextReaction } from './reactions.ts';
 import { conversationRows } from './conversation.ts';
+import { fittedTransform, limitPhotoTransform, postPhotos, zoomPhotoAround } from './photos.ts';
 import { defaultPollLimits, pollEnded, pollShare, preparePoll } from './polls.ts';
 
 test('accepts only the exact app callback with the matching, unique OAuth state and code', () => {
@@ -123,4 +124,26 @@ test('keeps the direct parent above the focused post and groups nested replies b
     ['8', '7', 0], ['9', '8', 0], ['10', '9', 0], ['11', '10', 1], ['12', '9', 0],
   ]);
   assert.equal(conversationRows(focused, context, undefined, true)[0].post.id, '7');
+});
+
+test('keeps the image order and metadata while ignoring unsafe and non-image attachments', () => {
+  const safe = { id: '2', type: 'image', url: 'https://rinspace.com/media/example.webp',
+    preview_url: 'https://cdn.example.test/example.jpg', description: ' Shared photo ', meta: { original: { width: 2400, height: 1200 } } };
+  const photos = postPhotos([
+    { ...safe, id: '1', url: 'http://rinspace.com/image.png' }, safe,
+    { ...safe, id: '3', type: 'video' }, { ...safe, id: '4', preview_url: 'https://user@example.test/image.png' }, safe,
+  ]);
+  assert.deepEqual(photos, [
+    { id: '2', uri: safe.url, preview: safe.preview_url, description: 'Shared photo', aspect: 2 },
+    { id: '4', uri: safe.url, preview: undefined, description: 'Shared photo', aspect: 2 },
+  ]);
+});
+
+test('anchors zoom at the touch point and limits pan to the displayed photo dimensions', () => {
+  const viewport = { width: 320, height: 640 };
+  const focus = { x: 220, y: 360 };
+  assert.deepEqual(zoomPhotoAround(fittedTransform, 2, focus, focus, viewport, 0.5), { x: -60, y: -40, scale: 2 });
+  assert.deepEqual(limitPhotoTransform({ x: 800, y: -800, scale: 2 }, viewport, 2), { x: 160, y: 0, scale: 2 });
+  assert.deepEqual(limitPhotoTransform({ x: 800, y: 800, scale: 1 }, viewport, 2), fittedTransform);
+  assert.equal(limitPhotoTransform({ x: 0, y: 0, scale: 9 }, viewport, 1).scale, 4);
 });
