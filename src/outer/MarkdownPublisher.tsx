@@ -33,8 +33,9 @@ export function MarkdownPublisher({ navigation, accountId, id }: {
   const exit = useRef<{ request: number; action: NavigationAction; timer: ReturnType<typeof setTimeout> }>(undefined);
 
   useEffect(() => {
-    let active = true;
+    setLegacyOwner(undefined);
     if (id) return;
+    let active = true;
     const owners = accountId && accountId !== 'local' ? [accountId, 'local'] : ['local'];
     void Promise.all(owners.map(hasLegacyArticleDraft)).then(results => {
       if (active) setLegacyOwner(owners.find((_, index) => results[index]));

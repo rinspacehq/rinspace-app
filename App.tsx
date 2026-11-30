@@ -412,8 +412,9 @@ function Navigation() {
                   const earlier = previous?.account === status.account.id ? previous.items : [];
                   return { account: status.account.id, items: [status, ...earlier.filter(item => item.id !== status.id)].slice(0, 20) };
                 });
+              } else {
+                setPosted(status);
               }
-              setPosted(status);
               setPublishNotice({ id: status.id, account: status.account.id, kind: route.params.reply ? 'reply' : 'post' });
               navigation.goBack();
             }} /> : <Feedback loading={auth.busy === 'login'} message={t('登录后继续', 'Sign in to continue')}
