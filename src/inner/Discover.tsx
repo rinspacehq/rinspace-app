@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { request, secureUrl } from './api';
-import { Feedback, t, usePalette } from './ui';
+import { Action, Feedback, t, usePalette } from './ui';
 
 interface TrendingTag {
   name: string;
@@ -19,7 +19,9 @@ type DiscoveryRow = { title: string; detail?: string } & ({ topic: string } | { 
 
 export type DiscoveryMode = 'topics' | 'news';
 
-export function Discover({ mode, active, openTopic }: { mode: DiscoveryMode; active: boolean; openTopic: (name: string) => void }) {
+export function Discover({ mode, active, openTopic, openTrending }: {
+  mode: DiscoveryMode; active: boolean; openTopic: (name: string) => void; openTrending: () => void;
+}) {
   const palette = usePalette();
   const [rows, setRows] = useState<DiscoveryRow[]>();
   const [attempt, setAttempt] = useState(0);
@@ -77,8 +79,10 @@ export function Discover({ mode, active, openTopic }: { mode: DiscoveryMode; act
           </View>
           <Feather name={'topic' in item ? 'chevron-right' : 'external-link'} size={18} color={palette.secondary} />
         </Pressable>}
-        ListEmptyComponent={failed ? undefined : loading ? <Feedback loading /> :
-          <Feedback message={t('目前没有热门内容，稍后再来看看吧！', 'Nothing is trending right now. Check back later.')} />}
+        ListEmptyComponent={failed ? undefined : loading ? <Feedback loading /> : <View style={styles.empty}>
+          <Feedback message={mode === 'topics' ? t('暂无热门话题', 'No trending topics') : t('暂无热门新闻', 'No trending news')} />
+          <Action label={t('查看热门推文', 'View trending posts')} onPress={openTrending} />
+        </View>}
         ListFooterComponent={failed ? <Feedback message={t('暂时无法加载，请重试', 'Couldn’t load this list')} retry={refresh} /> :
           linkError ? <Feedback message={t('无法打开链接', 'Couldn’t open link')} /> : undefined} />
     </View>
@@ -89,4 +93,5 @@ const styles = StyleSheet.create({
   hidden: { opacity: 0 },
   row: { minHeight: 56, gap: 14, padding: 16, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center' },
   text: { flex: 1, gap: 4 },
+  empty: { alignItems: 'center' },
 });

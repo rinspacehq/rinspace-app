@@ -12,18 +12,20 @@ export function usePalette() {
     : { dark, background: '#f8fafc', surface: '#ffffff', text: '#2c3e50', secondary: '#526477', accent: '#295575', onAccent: '#ffffff', line: '#d4dee7' };
 }
 
-export function IconButton({ name, label, onPress, filled, disabled }: {
+export function IconButton({ name, label, onPress, filled, disabled, testID }: {
   name: ComponentProps<typeof Feather>['name'];
   label: string;
   onPress: () => void;
   filled?: boolean;
   disabled?: boolean;
+  testID?: string;
 }) {
   const palette = usePalette();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      testID={testID}
       disabled={disabled}
       hitSlop={4}
       style={({ pressed }) => [styles.icon, { borderColor: palette.line, backgroundColor: filled ? palette.accent : palette.surface, opacity: pressed || disabled ? 0.6 : 1 }]}

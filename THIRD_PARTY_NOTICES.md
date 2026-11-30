@@ -5,7 +5,7 @@
 | 依赖 | 上游许可 |
 | --- | --- |
 | Expo、Expo Status Bar、Expo System UI | [MIT](https://github.com/expo/expo/blob/main/LICENSE) |
-| Expo Web Browser、Crypto、Secure Store、Image Picker、File System | [MIT](https://github.com/expo/expo/blob/main/LICENSE) |
+| Expo Web Browser、Crypto、Secure Store、Image Picker、File System、Clipboard | [MIT](https://github.com/expo/expo/blob/main/LICENSE) |
 | Expo Vector Icons、Feather 图标 | [MIT](https://github.com/expo/vector-icons/blob/master/LICENSE) · [Feather](https://github.com/feathericons/feather/blob/main/LICENSE) |
 | React Navigation、Native Stack | [MIT](https://github.com/react-navigation/react-navigation/blob/main/LICENSE) |
 | React Native Screens | [MIT](https://github.com/software-mansion/react-native-screens/blob/main/LICENSE) |

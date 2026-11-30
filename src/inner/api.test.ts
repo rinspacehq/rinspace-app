@@ -1,13 +1,31 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountConnections, callbackCode, chooseInnerFeed, request, searchInner, timeline, voteInPoll } from './api.ts';
+import { accountConnections, callbackCode, chooseInnerFeed, followingResumeBound, request, searchInner, timeline, voteInPoll } from './api.ts';
 import type { Poll, Status } from './api.ts';
 import { nextReaction } from './reactions.ts';
 import { markNotificationsRead, mergeInbox, newerNotification, notificationMarker, notificationPage, notificationUnread } from './notificationApi.ts';
 import { postSnippet } from './postSnippet.ts';
+import { publicationLink, publicationSummary } from './publicationLink.ts';
 import { conversationRows } from './conversation.ts';
 import { fittedTransform, limitPhotoTransform, mediaGap, mediaRows, postPhotos, zoomPhotoAround } from './photos.ts';
 import { defaultPollLimits, pollEnded, pollShare, preparePoll } from './polls.ts';
+
+test('resumes at the exact snowflake using an exclusive max_id', () => {
+  assert.equal(followingResumeBound('117500807061398108'), '117500807061398109');
+  for (const value of [null, '', '0', '01', 'bad', '1e18']) assert.equal(followingResumeBound(value), undefined);
+});
+
+test('builds reading cards only for local published article and book metadata', () => {
+  const href = 'https://rinspace.com/books/260/read/linear-algebra#section-one';
+  assert.deepEqual(publicationLink(`<a href="https://other.example/a/279">Other</a><a href="${href}">Book</a>`),
+    { kind: 'book', id: '260', href });
+  assert.equal(publicationLink('<a href="https://other.example/books/260">Other</a>'), undefined);
+  const prefix = '{"related":{"excerpt":"Other summary"},"id":"260","type":"book","status":"published","title":"Linear Algebra","author":"Alice","excerpt":"Author’s introduction.","body":"';
+  assert.deepEqual(publicationSummary(prefix, '260', 'book'), { title: 'Linear Algebra', author: 'Alice', excerpt: 'Author’s introduction.' });
+  assert.deepEqual(publicationSummary(prefix.replace('Author’s introduction.', ''), '260', 'book'), { title: 'Linear Algebra', author: 'Alice', excerpt: '' });
+  assert.equal(publicationSummary(prefix, '261', 'book'), undefined);
+  assert.equal(publicationSummary(prefix.replace('published', 'draft'), '260', 'book'), undefined);
+});
 
 test('accepts only the exact app callback with the matching, unique OAuth state and code', () => {
   const valid = 'com.rinspace.app://oauth?code=fixture-code&state=fixture-state';

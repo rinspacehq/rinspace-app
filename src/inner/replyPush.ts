@@ -3,9 +3,11 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { request } from './api';
+import { replyNotificationLink } from '../nativeLinks';
 
 const endpoint = '/api/v1/rinspace_mobile_push';
 const projectId = Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId;
+let handledReply: string | undefined;
 
 export function pushStatus(token: string) {
   return request<{ enabled: boolean; registered: boolean }>(endpoint, {}, token);
@@ -36,13 +38,17 @@ export function disableReplyPush(token: string) {
 }
 
 export function listenToReplies(open: (url: string) => void) {
+  let active = true;
   const handle = (response: Notifications.NotificationResponse) => {
-    if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-    const url = response.notification.request.content.data?.url;
-    if (typeof url === 'string') open(url);
+    if (!active || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    const { identifier, content } = response.notification.request;
+    if (identifier === handledReply) return;
+    handledReply = identifier;
+    const url = replyNotificationLink(content.data?.url);
+    if (url) open(url);
     void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
   };
   const subscription = Notifications.addNotificationResponseReceivedListener(handle);
   void Notifications.getLastNotificationResponseAsync().then(response => { if (response) handle(response); }).catch(() => undefined);
-  return () => subscription.remove();
+  return () => { active = false; subscription.remove(); };
 }

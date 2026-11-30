@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nativeTarget } from './nativeLinks.ts';
+import { nativeTarget, replyNotificationLink } from './nativeLinks.ts';
 
 test('maps published articles and exact Mastodon snowflake IDs to native screens', () => {
   assert.deepEqual(nativeTarget('https://rinspace.com/a/279/existence-and-density-of-typical-hodge-loci'), { screen: 'Article', id: '279' });
   assert.deepEqual(nativeTarget('https://rinspace.com/p/115575026301880524'), { screen: 'Thread', id: '115575026301880524' });
+  assert.deepEqual(nativeTarget('https://rinspace.com/@alice/115575026301880524'), { screen: 'Thread', id: '115575026301880524' });
   assert.deepEqual(nativeTarget('https://rinspace.com/?world=inner'), { screen: 'Home', world: 'inner' });
+});
+
+test('reply notifications only open threads on the trusted origin', () => {
+  assert.equal(replyNotificationLink('https://rinspace.com/p/115575026301880524'), 'https://rinspace.com/p/115575026301880524');
+  for (const url of ['https://rinspace.com/a/279', 'https://other.example/p/1', 'https://rinspace.com/?world=inner', null]) {
+    assert.equal(replyNotificationLink(url), undefined);
+  }
 });
 
 test('book overview and reader links open their distinct native screens', () => {

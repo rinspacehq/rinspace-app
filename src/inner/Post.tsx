@@ -10,7 +10,9 @@ import { t, usePalette } from './ui';
 import { siteOrigin } from '../navigation';
 import { PollCard } from './PollCard';
 import { PostMedia } from './PostMedia';
+import { PostActions, usePostChanges } from './PostActions';
 import { PostText } from './PostText';
+import { PublicationLinkCard } from './PublicationLinkCard';
 import { useReactions } from './useReactions';
 
 const timestamp = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
@@ -27,12 +29,17 @@ export function Post({ item, onOpen, onReply, onLink, onPhotos, detail, token, a
   requireAccount?: () => void;
 }) {
   const palette = usePalette();
-  const status = statusContent(item);
+  const original = statusContent(item);
+  const { value } = usePostChanges();
+  const local = value.edited.get(original.id);
+  const status = local && (!original.edited_at || (local.edited_at && Date.parse(local.edited_at) > Date.parse(original.edited_at)))
+    ? local : original;
   const { reaction, busy, toggle } = useReactions(status, accountId, token);
   const liked = reaction.favourited === true;
   const favouriteColor = liked ? (palette.dark ? '#ffb900' : '#bb4d00') : palette.secondary;
   const [revealed, setRevealed] = useState(false);
   const [showMedia, setShowMedia] = useState(false);
+  const [menu, showMenu] = useState(false);
   const profileUrl = `${siteOrigin}/@${encodeURIComponent(status.account.acct)}?world=inner`;
   const avatar = secureUrl(status.account.avatar_static);
   const collapsed = status.spoiler_text && !revealed;
@@ -41,6 +48,7 @@ export function Post({ item, onOpen, onReply, onLink, onPhotos, detail, token, a
   const quotedContent = quote?.spoiler_text || (!quote?.sensitive ? quote?.content : undefined);
   const date = timestamp.format(new Date(status.created_at));
   const shareUrl = status.visibility === 'public' || status.visibility === 'unlisted' ? `${siteOrigin}/p/${status.id}` : undefined;
+  if (!detail && value.muted.has(status.account.id)) return null;
   function react(action: 'favourite' | 'reblog' | 'bookmark') {
     if (!token) {
       requireAccount?.();
@@ -50,7 +58,8 @@ export function Post({ item, onOpen, onReply, onLink, onPhotos, detail, token, a
   }
 
   return (
-    <View style={[styles.post, { backgroundColor: palette.surface, borderBottomColor: palette.line }]}>
+    <Pressable accessible={false} onPress={openPost} style={({ pressed }) => [styles.post,
+      { backgroundColor: openPost && pressed ? palette.background : palette.surface, borderBottomColor: palette.line }]}>
       {item.reblog && <Text style={{ color: palette.secondary, fontSize: 13, marginBottom: 6 }}>
         <Feather name="repeat" size={14} /> {t(`${item.account.display_name || item.account.acct} 转发了`, `${item.account.display_name || item.account.acct} boosted`)}
       </Text>}
@@ -71,6 +80,10 @@ export function Post({ item, onOpen, onReply, onLink, onPhotos, detail, token, a
               style={styles.timestamp}>
               <Text style={{ color: palette.secondary, fontSize: 12 }}>{date}</Text>
             </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('推文选项', 'Post options')}
+              testID={`rinspace-post-menu-${status.id}`} onPress={() => showMenu(true)} style={styles.more}>
+              <Feather name="more-horizontal" size={19} color={palette.secondary} />
+            </Pressable>
           </View>
           {status.spoiler_text ? (
             <Pressable onPress={() => setRevealed(!revealed)} accessibilityRole="button" style={styles.textAction}>
@@ -82,6 +95,8 @@ export function Post({ item, onOpen, onReply, onLink, onPhotos, detail, token, a
             {status.content ? <PostText html={status.content} onLink={onLink} selectable={detail}
               onPress={openPost} style={styles.content}
               numberOfLines={detail ? undefined : 12} /> : null}
+            {shareUrl && (status.card?.url || status.content.includes('rinspace.com/')) && <PublicationLinkCard
+              content={status.content} card={status.card} open={onLink} />}
             {Boolean(status.poll?.options.length) && status.poll && <PollCard key={`${accountId ?? 'guest'}:${status.poll.id}`} initial={status.poll}
               token={token} accountId={accountId} requireAccount={requireAccount} />}
             {status.quote && onOpen ? quote ? <Pressable accessibilityRole="button"
@@ -136,7 +151,9 @@ export function Post({ item, onOpen, onReply, onLink, onPhotos, detail, token, a
           </View>
         </View>
       </View>
-    </View>
+      {menu && <PostActions status={status} shareUrl={shareUrl} token={token} accountId={accountId}
+        requireAccount={requireAccount} close={() => showMenu(false)} />}
+    </Pressable>
   );
 }
 
@@ -145,9 +162,10 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   avatar: { width: 40, height: 40, borderRadius: 20 },
   body: { flex: 1, minWidth: 0 },
-  author: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
+  author: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 4 },
   accountName: { flex: 1, minWidth: 0 },
   timestamp: { minWidth: 44, minHeight: 44, alignItems: 'flex-end' },
+  more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'flex-start', marginEnd: -8 },
   name: { fontSize: 15, fontWeight: '700' },
   content: { marginTop: 7, fontSize: 16, lineHeight: 24 },
   textAction: { minHeight: 42, justifyContent: 'center', gap: 5 },

@@ -118,7 +118,7 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
         <Browse key={section} kind={section} open={openArticle} openTag={openTag} />
       </Pane>}
       <Pane active={showing('search', true)}>
-        <InnerSearch auth={auth} navigation={navigation} accountAction={leading} active={focused && showing('search', true)} />
+        <InnerSearch auth={auth} navigation={navigation} accountAction={leading} active={focused && showing('search', true)} onLink={link} />
       </Pane>
       <Pane active={showing('search', false)}>
         <Browse kind="search" leading={leading} open={openArticle} openTag={openTag}
