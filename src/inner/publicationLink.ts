@@ -3,7 +3,7 @@ import { DomUtils, parseDocument } from 'htmlparser2';
 import { nativeTarget } from '../nativeLinks.ts';
 
 export type PublicationKind = 'article' | 'book';
-export type PublicationSummary = { title: string; author?: string; description?: string };
+export type PublicationSummary = { title: string; author?: string; excerpt: string };
 
 export function publicationLink(content: string, previewUrl?: string) {
   const candidates = DomUtils.getElementsByTagName('a', parseDocument(content).children).map(anchor => anchor.attribs.href);
@@ -19,33 +19,17 @@ export function publicationLink(content: string, previewUrl?: string) {
   return undefined;
 }
 
-export function publicationSummary(head: string, id: string, kind: PublicationKind): PublicationSummary | undefined {
-  const markup = parseDocument(head).children;
-  const expected = kind === 'book' ? 'Book' : 'BlogPosting';
-  for (const script of DomUtils.getElementsByTagName('script', markup)) {
-    if (script.attribs.type !== 'application/ld+json' || script.attribs['data-rin-metadata'] !== 'json-ld') continue;
+export function publicationSummary(prefix: string, id: string, kind: PublicationKind): PublicationSummary | undefined {
+  // The publication API emits its feed fields before the rendered body. Read until the native excerpt is complete.
+  for (const match of prefix.matchAll(/"excerpt"\s*:\s*"(?:[^"\\]|\\.)*"(?=\s*[,}])/gs)) {
     try {
-      const root = JSON.parse(DomUtils.textContent(script));
-      const entries = Array.isArray(root?.['@graph']) ? root['@graph'] : [root];
-      for (const entry of entries) {
-        if (entry?.['@type'] !== expected || typeof entry.url !== 'string') continue;
-        const target = publicationLink('', entry.url);
-        if (target?.id !== id || target.kind !== kind) continue;
-        const title = text(entry.name) || text(entry.headline);
-        if (!title) continue;
-        const people = Array.isArray(entry.author) ? entry.author : [entry.author];
-        return {
-          title,
-          description: text(entry.description),
-          author: [...new Set(people.map((person: { name?: unknown } | undefined) => text(person?.name)).filter(Boolean))].join('、') || undefined,
-        };
-      }
+      const item = JSON.parse(prefix.slice(0, match.index + match[0].length) + '}');
+      if (item.id !== id || item.status !== 'published' || item.sourceVisibility === 'private' ||
+        (kind === 'book' ? item.type !== 'book' : !['blog', 'article'].includes(item.type)) ||
+        typeof item.title !== 'string' || !item.title.trim() || typeof item.excerpt !== 'string') return;
+      return { title: item.title, author: typeof item.author === 'string' ? item.author : undefined, excerpt: item.excerpt };
     } catch {
-      // A malformed metadata script cannot populate a card.
+      // A nested excerpt is not the publication's own field.
     }
   }
-}
-
-function text(value: unknown) {
-  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 400) : undefined;
 }
