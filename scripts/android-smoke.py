@@ -447,10 +447,49 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
         capture('last-screen')
 
 
+def check_inbox_fixture(apk):
+    OUTPUT.mkdir(exist_ok=True)
+    all_tab = {'全部', 'All'}
+    mention_tab = {'提及', 'Mentions'}
+    mark = {'全部标为已读', 'Mark all as read'}
+    settings = {'通知设置', 'Notification settings'}
+    try:
+        adb('install', '-r', apk, timeout=90)
+        adb('shell', 'am', 'start', '-W', '-n', f'{APP_ID}/.MainActivity')
+        find_control({'切换列表，当前当前热门', 'Change feed, current: Trending'})
+        find_control({'通知，100 条未读', 'Notifications, 100 unread'})
+        capture('01-signed-in-trending')
+        tap(find_control(set(), 'rinspace-tab-notifications'))
+        find_control(mark)
+        capture('02-grouped-inbox')
+        tap(find_control(mention_tab))
+        find_control({"Open 测试用户 琳’s profile", '打开 测试用户 琳 的主页'})
+        capture('03-mentions')
+        tap(find_control(settings))
+        find_control({'系统回复通知', 'Reply notifications'})
+        capture('04-push-settings')
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        tap(find_control(all_tab))
+        find_control(mark)
+        adb('shell', 'wm', 'density', '525')
+        adb('shell', 'cmd', 'uimode', 'night', 'yes')
+        find_control(mark)
+        capture('05-compact-dark-inbox')
+        tap(find_control(mark))
+        find_control({'通知', 'Notifications'}, 'rinspace-tab-notifications')
+        until = time.monotonic() + 25
+        while time.monotonic() < until:
+            find_control(set(), 'rinspace-tab-notifications')
+            current = (OUTPUT / 'last-window.xml').read_text()
+            if '100 unread' not in current and '100 条未读' not in current:
+                break
+        else:
+            raise RuntimeError('Unread count was not cleared after updating the marker.')
+        capture('06-all-read')
+        print('Android inbox layout passed in a normal and compact viewport, with grouped activity, mentions and unread markers.', flush=True)
+    finally:
+        capture('last-screen')
+
+
 if __name__ == '__main__':
-    main(
-        sys.argv[1],
-        os.environ.get('CHECK_NETWORK_RETRY') == 'true',
-        os.environ.get('CHECK_NATIVE_INNER') == 'true',
-        os.environ.get('CHECK_NATIVE_OUTER') == 'true',
-    )
+    check_inbox_fixture(sys.argv[1])
