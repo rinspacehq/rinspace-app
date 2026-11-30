@@ -419,7 +419,7 @@ const styles = StyleSheet.create({
   page: { padding: 16, gap: 14 },
   input: { minHeight: 144, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 12, fontSize: 17, lineHeight: 24 },
   replySend: { paddingHorizontal: 15, alignItems: 'center', borderRadius: 22 },
-  sheetBackdrop: { ...StyleSheet.absoluteFill, zIndex: 1, elevation: 9, justifyContent: 'flex-end', backgroundColor: '#0003' },
+  sheetBackdrop: { ...StyleSheet.absoluteFill, zIndex: 1, justifyContent: 'flex-end', backgroundColor: '#0003' },
   sheet: { alignSelf: 'center', width: '100%', maxWidth: 680, borderTopStartRadius: 18, borderTopEndRadius: 18, flexShrink: 1, overflow: 'hidden' },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', paddingStart: 16, paddingEnd: 6, paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
