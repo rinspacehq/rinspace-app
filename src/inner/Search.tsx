@@ -1,13 +1,14 @@
 import Feather from '@expo/vector-icons/Feather';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Image, Keyboard, Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ApiError, searchInner, secureUrl } from './api';
 import type { InnerSession } from './auth';
 import { nativeTarget } from '../nativeLinks';
-import { openComposer, signIn } from './Screen';
+import { ReplyEntry } from './ReplyEntry';
+import { signIn } from './Screen';
 import type { StackNav } from './Screen';
 import { Discover } from './Discover';
 import type { DiscoveryMode } from './Discover';
@@ -38,6 +39,7 @@ export function InnerSearch({ auth, navigation, accountAction, active = true, on
   auth: InnerSession; navigation: StackNav; accountAction?: ReactNode; active?: boolean; onLink: (url: string) => void;
 }) {
   const palette = usePalette();
+  const reply = useContext(ReplyEntry);
   const token = auth.session?.token;
   const accountId = auth.session?.account.id;
   const recentKey = `@rinspace/inner-search/${accountId ?? 'guest'}`;
@@ -155,7 +157,7 @@ export function InnerSearch({ auth, navigation, accountAction, active = true, on
       <FeedTabs tabs={discovery} selected={discoverMode} onSelect={selectDiscover} />
       <View style={{ flex: 1 }}>
         <Timeline feed="trending" active={active && discoverMode === 'trending'} accountId={accountId} token={token}
-          onOpen={id => navigation.push('Thread', { id })} onReply={post => openComposer(navigation, auth, post)}
+          onOpen={id => navigation.push('Thread', { id })} onReply={reply}
           onLink={onLink} onPhotos={(photos, selectedId) => navigation.push('Photos', { photos, selectedId })}
           requireAccount={() => signIn(auth)} reauthenticate={() => signIn(auth)} />
         {(['topics', 'news'] as const).map(key => <Discover key={key} mode={key} active={active && discoverMode === key}

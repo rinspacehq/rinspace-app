@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -7,7 +7,8 @@ import { ApiError, request, secureUrl } from './api';
 import type { Account, AccountConnection, ProfileView, StatusFeed } from './api';
 import type { InnerSession } from './auth';
 import { PostText } from './PostText';
-import { openComposer, signIn } from './Screen';
+import { ReplyEntry } from './ReplyEntry';
+import { signIn } from './Screen';
 import type { StackNav } from './Screen';
 import { FeedTabs, Timeline } from './Timeline';
 import { Action, Feedback, t, usePalette } from './ui';
@@ -31,10 +32,11 @@ const tabs: { key: ProfileView; text: string }[] = [
 function SocialTimeline({ auth, navigation, onLink, feed, active = true, header }: SocialPage & {
   feed: StatusFeed; active?: boolean; header?: ReactElement;
 }) {
+  const reply = useContext(ReplyEntry);
   return <Timeline key={auth.session?.account.id ?? 'guest'} feed={feed} active={active} header={header}
     token={auth.session?.token} accountId={auth.session?.account.id}
     onOpen={id => navigation.push('Thread', { id })}
-    onReply={status => openComposer(navigation, auth, status)}
+    onReply={reply}
     onLink={onLink}
     onPhotos={(photos, selectedId) => navigation.push('Photos', { photos, selectedId })}
     requireAccount={() => signIn(auth)}

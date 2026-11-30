@@ -5,7 +5,7 @@ import { DarkTheme, DefaultTheme, NavigationContainer, useNavigationContainerRef
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Alert, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
@@ -18,7 +18,10 @@ import { navigationTarget, siteOrigin } from './src/navigation';
 import type { Status } from './src/inner/api';
 import { useInnerSession } from './src/inner/auth';
 import { Compose } from './src/inner/Compose';
-import { openComposer, signIn } from './src/inner/Screen';
+import { signIn } from './src/inner/Screen';
+import { ReplyEntry } from './src/inner/ReplyEntry';
+import { postSnippet } from './src/inner/postSnippet';
+import type { ReplyTarget } from './src/inner/reply';
 import type { Routes, StackNav } from './src/inner/Screen';
 import { AccountConnections } from './src/inner/AccountConnections';
 import { Profile, Topic } from './src/inner/Profile';
@@ -268,11 +271,16 @@ function Navigation() {
   }, [chooseWorld, nav, openTarget, selectSection, selectTab]);
   const [posted, setPosted] = useState<Status>();
   const [recentReplies, setRecentReplies] = useState<{ account: string; items: Status[] }>();
+  const [replyDraft, setReplyDraft] = useState<{ target: ReplyTarget; screenKey: string }>();
   const [publishNotice, setPublishNotice] = useState<{
-    id: string; account: string; kind: 'post' | 'reply' | 'edit'; screenKey: string; inline: boolean;
+    id: string; account: string; kind: 'post' | 'edit'; screenKey: string; inline: boolean;
   }>();
   const [screenKey, setScreenKey] = useState<string>();
   const dismissPublishNotice = useCallback(() => setPublishNotice(undefined), []);
+  const closeReply = useCallback(() => setReplyDraft(undefined), []);
+  useEffect(() => {
+    if (replyDraft && (replyDraft.screenKey !== screenKey || !auth.session)) closeReply();
+  }, [auth.session, closeReply, replyDraft, screenKey]);
   useEffect(() => {
     if (!publishNotice) return;
     const timer = setTimeout(dismissPublishNotice, 12_000);
@@ -301,8 +309,39 @@ function Navigation() {
   }
 
   function publish(navigation: Pick<StackNav, 'push'>) {
-    if (activeWorld.current === 'inner') openComposer(navigation, auth);
-    else navigation.push('MarkdownPublish');
+    if (activeWorld.current === 'inner') {
+      const open = () => navigation.push('Compose');
+      if (auth.session) open();
+      else signIn(auth, open);
+    } else navigation.push('MarkdownPublish');
+  }
+
+  function openReply(status: Status) {
+    const key = nav.getCurrentRoute()?.key;
+    if (!key) return;
+    const target: ReplyTarget = {
+      id: status.id, visibility: status.visibility, account: status.account,
+      preview: status.spoiler_text || postSnippet(status.content) ||
+        (status.media_attachments.length ? t('媒体附件', 'Media attachments') :
+          status.poll ? t('投票', 'Poll') : status.quote ? t('引用推文', 'Quoted post') : ''),
+    };
+    const open = () => {
+      if (nav.getCurrentRoute()?.key === key) {
+        dismissPublishNotice();
+        setReplyDraft({ target, screenKey: key });
+      }
+    };
+    if (auth.session) open();
+    else signIn(auth, open);
+  }
+
+  function replyPosted(status: Status) {
+    setRecentReplies(previous => {
+      const earlier = previous?.account === status.account.id ? previous.items : [];
+      return { account: status.account.id, items: [status, ...earlier.filter(item => item.id !== status.id)].slice(0, 20) };
+    });
+    closeReply();
+    AccessibilityInfo.announceForAccessibility(t('已回复', 'Reply sent'));
   }
 
   function signInOuter(navigation: StackNav) {
@@ -312,7 +351,7 @@ function Navigation() {
     });
   }
 
-  function confirmPublished(navigation: StackNav, status: Status, kind: 'post' | 'reply' | 'edit') {
+  function confirmPublished(navigation: StackNav, status: Status, kind: 'post' | 'edit') {
     const state = navigation.getState();
     const destination = state.routes[state.index - 1];
     if (destination) setPublishNotice({
@@ -330,6 +369,7 @@ function Navigation() {
     }}>
       <StatusBar style={palette.dark ? 'light' : 'dark'} />
       <PostChangesProvider account={auth.session?.account.id}>
+      <ReplyEntry.Provider value={openReply}>
       <View style={styles.screen}>
       <Stack.Navigator screenOptions={{ headerBackButtonDisplayMode: 'minimal', headerTintColor: palette.accent }}
         screenLayout={({ children, route, navigation }) => detailsWithTabs.has(route.name) ?
@@ -399,7 +439,7 @@ function Navigation() {
         </Stack.Screen>
         <Stack.Screen name="Bookmarks" options={{ title: t('收藏', 'Bookmarks') }}>
           {({ navigation }) => auth.session ? <Bookmarks key={auth.session.account.id} token={auth.session.token} accountId={auth.session.account.id}
-            open={id => navigation.push('Thread', { id })} reply={status => openComposer(navigation, auth, status)}
+            open={id => navigation.push('Thread', { id })} reply={openReply}
             link={url => openLink(navigation, url)} photos={(photos, selectedId) => navigation.push('Photos', { photos, selectedId })} /> :
             <Feedback message={t('请先登录', 'Sign in first')} />}
         </Stack.Screen>
@@ -420,27 +460,17 @@ function Navigation() {
         <Stack.Screen name="Thread" options={{ title: t('会话', 'Conversation') }}>
           {({ navigation, route }) => <Thread id={route.params.id} token={auth.session?.token} accountId={auth.session?.account.id}
             requireAccount={() => signIn(auth)}
-            open={id => navigation.push('Thread', { id })} reply={status => {
-              if (activeNotice?.screenKey === route.key) dismissPublishNotice();
-              openComposer(navigation, auth, status);
-            }}
+            open={id => navigation.push('Thread', { id })} reply={openReply}
             link={url => openLink(navigation, url)} photos={(photos, selectedId) => navigation.push('Photos', { photos, selectedId })}
             posted={currentReplies} confirmation={activeNotice?.screenKey === route.key && <PublishNotice inline
               id={activeNotice.id} kind={activeNotice.kind} open={id => navigation.push('Thread', { id })} dismiss={dismissPublishNotice} />} />}
         </Stack.Screen>
-        <Stack.Screen name="Compose" options={({ route }) => ({ title: route.params.reply ? t('回复推文', 'Reply to post') : t('发推文', 'New post') })}>
-          {({ navigation, route }) => auth.session ? <Compose
-            account={auth.session.account} token={auth.session.token} reply={route.params.reply} navigation={navigation}
+        <Stack.Screen name="Compose" options={{ title: t('发推文', 'New post') }}>
+          {({ navigation }) => auth.session ? <Compose
+            account={auth.session.account} token={auth.session.token} navigation={navigation}
             onPosted={status => {
-              if (route.params.reply) {
-                setRecentReplies(previous => {
-                  const earlier = previous?.account === status.account.id ? previous.items : [];
-                  return { account: status.account.id, items: [status, ...earlier.filter(item => item.id !== status.id)].slice(0, 20) };
-                });
-              } else {
-                setPosted(status);
-              }
-              confirmPublished(navigation, status, route.params.reply ? 'reply' : 'post');
+              setPosted(status);
+              confirmPublished(navigation, status, 'post');
             }} /> : <Feedback loading={auth.busy === 'login'} message={t('登录后继续', 'Sign in to continue')}
             retry={auth.busy ? undefined : () => signIn(auth)} />}
         </Stack.Screen>
@@ -461,7 +491,11 @@ function Navigation() {
       </Stack.Navigator>
       {activeNotice && !activeNotice.inline && activeNotice.screenKey === screenKey && <PublishNotice id={activeNotice.id}
         kind={activeNotice.kind} open={id => nav.navigate('Thread', { id })} dismiss={dismissPublishNotice} />}
+      {replyDraft && replyDraft.screenKey === screenKey && auth.session && <Compose
+        key={`${auth.session.account.id}:${replyDraft.target.id}`} account={auth.session.account} token={auth.session.token}
+        reply={replyDraft.target} close={closeReply} onPosted={replyPosted} />}
       </View>
+      </ReplyEntry.Provider>
       </PostChangesProvider>
     </NavigationContainer>
   );

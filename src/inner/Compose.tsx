@@ -3,13 +3,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
-import { useHeaderHeight } from '@react-navigation/elements';
+import { HeaderHeightContext } from '@react-navigation/elements';
 import { usePreventRemove } from '@react-navigation/native';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { siteOrigin } from '../navigation';
-import { ApiError, postJson, request, secureUrl } from './api';
+import { ApiError, postJson, request } from './api';
 import type { Account, Attachment, InstanceLimits, Status } from './api';
 import { PollEditor } from './PollEditor';
 import { defaultPollLimits, preparePoll } from './polls';
@@ -89,15 +89,40 @@ async function waitForImage(id: string, token: string) {
   throw new Error('Media processing has not finished');
 }
 
-export function Compose({ account, token, reply, navigation, onPosted }: {
-  account: Account;
-  token: string;
-  reply?: ReplyTarget;
-  navigation: StackNav;
-  onPosted: (status: Status) => void;
+function ComposerSend({ disabled, label, send, sheet }: {
+  disabled: boolean; label: string; send: () => void; sheet?: boolean;
 }) {
   const palette = usePalette();
-  const headerHeight = useHeaderHeight();
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }}
+    testID="rinspace-send-post" disabled={disabled} onPress={send}
+    style={[styles.send, sheet && [styles.replySend, { backgroundColor: disabled ? palette.line : palette.accent }]]}>
+    <Text style={{ color: disabled ? palette.secondary : sheet ? palette.onAccent : palette.accent, fontWeight: '700', fontSize: 16 }}>{label}</Text>
+  </Pressable>;
+}
+
+function ComposerHeader({ navigation, busy, disabled, label, send }: {
+  navigation: StackNav; busy: boolean; disabled: boolean; label: string; send: () => void;
+}) {
+  const sendCurrent = useRef(send);
+  usePreventRemove(busy, () => undefined);
+  useLayoutEffect(() => { sendCurrent.current = send; });
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerRight: () => <ComposerSend disabled={disabled} label={label} send={() => sendCurrent.current()} /> });
+  }, [disabled, label, navigation]);
+  return null;
+}
+
+type ComposePresentation =
+  | { navigation: StackNav; reply?: undefined; close?: undefined }
+  | { navigation?: undefined; reply: ReplyTarget; close: () => void };
+
+export function Compose({ account, token, reply, navigation, close, onPosted }: {
+  account: Account;
+  token: string;
+  onPosted: (status: Status) => void;
+} & ComposePresentation) {
+  const palette = usePalette();
+  const headerHeight = useContext(HeaderHeightContext) ?? 0;
   const storageKey = `@rinspace/drafts/${account.id}/${reply?.id ?? 'post'}`;
   const recipient = reply && reply.account.id !== account.id ? `@${reply.account.acct}` : undefined;
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -112,9 +137,6 @@ export function Compose({ account, token, reply, navigation, onPosted }: {
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const working = useRef(false);
   const notified = useRef(false);
-  const sendCurrent = useRef<() => void>(() => undefined);
-
-  usePreventRemove(busy !== null, () => undefined);
   useEffect(() => {
     if (sent && !busy && !notified.current) {
       notified.current = true;
@@ -265,41 +287,25 @@ export function Compose({ account, token, reply, navigation, onPosted }: {
 
   const sendDisabled = Boolean(busy || sent) || length > textLimit || !canSend;
   const sendLabel = busy === 'send' ? t('发送中…', 'Sending…') : reply ? t('回复', 'Reply') : t('发布', 'Post');
-  useLayoutEffect(() => { sendCurrent.current = () => void send(); });
-  useLayoutEffect(() => {
-    navigation.setOptions({ headerRight: () => <Pressable accessibilityRole="button" accessibilityState={{ disabled: sendDisabled }}
-      testID="rinspace-send-post" disabled={sendDisabled} onPress={() => sendCurrent.current()} style={styles.send}>
-      <Text style={{ color: sendDisabled ? palette.secondary : palette.accent, fontWeight: '700', fontSize: 16 }}>{sendLabel}</Text>
-    </Pressable> });
-  }, [navigation, palette.accent, palette.secondary, sendDisabled, sendLabel]);
-
-  if (!draft) return <Feedback loading={loadingDraft} message={error || undefined} retry={error ? () => {
-    setError('');
-    setLoadingDraft(true);
-    setReload(reload + 1);
-  } : undefined} />;
-
-  const currentVisibility = visibilityOptions.findIndex(option => option.value === draft.visibility);
+  const currentVisibility = visibilityOptions.findIndex(option => option.value === draft?.visibility);
   const allowed = reply ? visibilityOptions.slice(Math.max(0, visibilityOptions.findIndex(option => option.value === reply.visibility))) : visibilityOptions;
-  const avatar = secureUrl(reply?.account.avatar_static);
 
-  return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={headerHeight}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, reply && styles.replyPage]}>
-        {reply && <View style={[styles.replyContext, { backgroundColor: palette.surface, borderColor: palette.line }]} testID="rinspace-reply-context">
-          <View style={styles.replyLabel}>
-            <Feather name="corner-up-left" size={15} color={palette.secondary} />
-            <Text style={{ color: palette.secondary, flexShrink: 1 }} numberOfLines={2}>{t('回复给', 'Replying to')} @{reply.account.acct}</Text>
-          </View>
-          <View style={styles.replyAuthor}>
-            {avatar ? <Image source={{ uri: avatar }} style={styles.replyAvatar} /> :
-              <View style={[styles.replyAvatar, { backgroundColor: palette.line }]} />}
-            <View style={styles.replyPreview}>
-              <Text numberOfLines={1} style={{ color: palette.text, fontWeight: '700' }}>{reply.account.display_name || reply.account.acct}</Text>
-              {!!reply.preview && <Text numberOfLines={3} style={{ color: palette.secondary, lineHeight: 20 }}>{reply.preview}</Text>}
-            </View>
-          </View>
-        </View>}
+  const visibilityMenu = draft && <View accessibilityViewIsModal={!reply} style={[styles.visibilityMenu, { backgroundColor: palette.surface }]}>
+    <Text accessibilityRole="header" style={{ color: palette.text, fontSize: 17, fontWeight: '600' }}>{t('谁可以看到这条推文？', 'Who can see this post?')}</Text>
+    {allowed.map(option => (
+      <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ checked: option.value === draft.visibility }}
+        style={styles.visibilityOption} onPress={() => {
+          setVisibilityOpen(false);
+          if (option.value !== draft.visibility) void save({ ...draft, visibility: option.value }, true);
+        }}>
+        <Text style={{ color: palette.accent, fontSize: 16 }}>{option.label}</Text>
+      </Pressable>
+    ))}
+  </View>;
+
+  const editor = draft ?
+      <ScrollView keyboardShouldPersistTaps="handled" style={reply && styles.replyScroll}
+        contentContainerStyle={[styles.page, reply && styles.replyPage]}>
         <TextInput
           accessibilityLabel={reply ? t('回复内容', 'Reply text') : t('推文内容', 'Post text')}
           testID={reply ? 'rinspace-reply-input' : undefined}
@@ -344,48 +350,73 @@ export function Compose({ account, token, reply, navigation, onPosted }: {
             } }, true); }} />}
           <Pressable accessibilityRole="button" accessibilityLabel={t('切换可见范围', 'Change visibility')}
             disabled={Boolean(busy) || allowed.length === 1}
-            onPress={() => setVisibilityOpen(true)}>
+            onPress={() => setVisibilityOpen(value => !value)}>
             <Text style={{ color: palette.accent, paddingVertical: 10 }}>{visibilityOptions[currentVisibility]?.label}</Text>
           </Pressable>
           <Text style={{ color: length > textLimit ? '#b94141' : palette.secondary, marginLeft: 'auto' }}>{length}/{textLimit}</Text>
+          {reply && <ComposerSend disabled={sendDisabled} label={sendLabel} send={() => void send()} sheet />}
         </View>
+        {reply && visibilityOpen && visibilityMenu}
         {poll && !hasBody && <Text style={{ color: palette.secondary }}>
           {t('在正文里写下要投票的问题', 'Write the poll question in your post')}
         </Text>}
         {error ? <Text accessibilityLiveRegion="polite" style={{ color: palette.secondary }}>{error}</Text> : null}
-      </ScrollView>
-      <Modal visible={visibilityOpen} transparent animationType="fade" onRequestClose={() => setVisibilityOpen(false)}>
-        <View style={styles.modal}>
-          <Pressable accessibilityLabel={t('关闭', 'Close')} onPress={() => setVisibilityOpen(false)} style={StyleSheet.absoluteFill} />
-          <View accessibilityViewIsModal style={[styles.visibilityMenu, { backgroundColor: palette.surface }]}>
-            <Text accessibilityRole="header" style={{ color: palette.text, fontSize: 17, fontWeight: '600' }}>{t('谁可以看到这条推文？', 'Who can see this post?')}</Text>
-            {allowed.map(option => (
-              <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ checked: option.value === draft.visibility }}
-                style={styles.visibilityOption} onPress={() => {
-                  setVisibilityOpen(false);
-                  if (option.value !== draft.visibility) void save({ ...draft, visibility: option.value }, true);
-                }}>
-                <Text style={{ color: option.value === draft.visibility ? palette.accent : palette.text, fontSize: 16 }}>{option.label}</Text>
-              </Pressable>
-            ))}
+      </ScrollView> : <Feedback loading={loadingDraft} message={error || undefined} retry={error ? () => {
+      setError('');
+      setLoadingDraft(true);
+      setReload(value => value + 1);
+    } : undefined} />;
+
+  if (reply && close) {
+    const closeDraft = () => {
+      if (working.current || sent) return;
+      void pending.current.catch(() => undefined).then(close);
+    };
+    return <Modal transparent animationType="slide" onRequestClose={visibilityOpen ? () => setVisibilityOpen(false) : closeDraft}>
+      <KeyboardAvoidingView style={styles.sheetBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Pressable accessible={false} onPress={closeDraft} style={StyleSheet.absoluteFill} />
+        <View testID="rinspace-reply-sheet" accessibilityViewIsModal style={[styles.sheet, { backgroundColor: palette.surface }]}>
+          <View testID="rinspace-reply-context" style={[styles.sheetHeader, { borderBottomColor: palette.line }]}>
+            <View style={styles.replyPreview}>
+              <Text style={{ color: palette.text, fontWeight: '600' }} numberOfLines={1}>{t('回复给', 'Replying to')} @{reply.account.acct}</Text>
+              {!!reply.preview && <Text numberOfLines={1} style={{ color: palette.secondary }}>{reply.preview}</Text>}
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('关闭回复', 'Close reply')} testID="rinspace-close-reply"
+              onPress={closeDraft} disabled={Boolean(busy || sent)} style={styles.close}>
+              <Feather name="x" size={20} color={palette.secondary} />
+            </Pressable>
           </View>
+          {editor}
         </View>
-      </Modal>
-    </KeyboardAvoidingView>
-  );
+      </KeyboardAvoidingView>
+    </Modal>;
+  }
+
+  return <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={headerHeight}>
+    {navigation && <ComposerHeader navigation={navigation} busy={Boolean(busy)} disabled={sendDisabled} label={sendLabel} send={() => void send()} />}
+    {editor}
+    <Modal visible={visibilityOpen} transparent animationType="fade" onRequestClose={() => setVisibilityOpen(false)}>
+      <View style={styles.modal}>
+        <Pressable accessibilityLabel={t('关闭', 'Close')} onPress={() => setVisibilityOpen(false)} style={StyleSheet.absoluteFill} />
+        {visibilityMenu}
+      </View>
+    </Modal>
+  </KeyboardAvoidingView>;
 }
 
 const styles = StyleSheet.create({
   send: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
   page: { padding: 16, gap: 14 },
   input: { minHeight: 144, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 12, fontSize: 17, lineHeight: 24 },
-  replyPage: { width: '100%', maxWidth: 680, alignSelf: 'center', gap: 10 },
-  replyContext: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, padding: 12, gap: 9 },
-  replyLabel: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 },
-  replyAuthor: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
-  replyAvatar: { width: 32, height: 32, borderRadius: 16 },
+  replySend: { paddingHorizontal: 15, alignItems: 'center', borderRadius: 22 },
+  sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0005' },
+  sheet: { alignSelf: 'center', width: '100%', maxWidth: 680, borderTopStartRadius: 18, borderTopEndRadius: 18, flexShrink: 1, overflow: 'hidden' },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', paddingStart: 16, paddingEnd: 6, paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth },
+  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  replyScroll: { flexGrow: 0, flexShrink: 1 },
+  replyPage: { padding: 12, gap: 8 },
   replyPreview: { flex: 1, gap: 3 },
-  replyInput: { minHeight: 92, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 4 },
+  replyInput: { minHeight: 72, maxHeight: 124, borderWidth: 0, backgroundColor: 'transparent', padding: 4 },
   controls: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 8, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10 },
   modal: { flex: 1, justifyContent: 'center', padding: 28, backgroundColor: '#0007' },
