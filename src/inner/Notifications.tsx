@@ -9,7 +9,7 @@ import { ApiError, secureUrl } from './api';
 import type { Account } from './api';
 import { markNotificationsRead, mergeInbox, newerNotification, notificationMarker, notificationPage, notificationUnread } from './notificationApi';
 import type { InboxItem, NotificationFilter, NotificationVersion } from './notificationApi';
-import { postSnippet } from './PostText';
+import { postSnippet } from './postSnippet';
 import { disableReplyPush, enableReplyPush, pushBuildReady, pushStatus } from './replyPush';
 import { FeedTabs } from './Timeline';
 import { Action, Feedback, IconButton, t, usePalette } from './ui';
