@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FeedPicker, PageHeader } from '../shell/layout';
 import type { AccountConnection, Feed, Status } from './api';
+import { chooseInnerFeed } from './api';
 import type { InnerSession } from './auth';
 import type { BrowseKind } from '../outer/Browse';
 import type { CommentTarget } from '../outer/commentApi';
@@ -40,8 +41,9 @@ const loggedOutTabs: { key: Feed; text: string }[] = [
   { key: 'live', text: t('实时动态', 'Live feed') },
 ];
 const loggedInTabs: { key: Feed; text: string }[] = [
+  loggedOutTabs[0],
   { key: 'following', text: t('关注', 'Following') },
-  ...loggedOutTabs,
+  loggedOutTabs[1],
 ];
 
 export function signIn(auth: InnerSession, after?: () => void) {
@@ -66,7 +68,7 @@ export function InnerScreen({ navigation, auth, onLink, posted, visible, account
   const palette = usePalette();
   const [selection, setSelection] = useState<Feed>();
   const account = auth.session?.account;
-  const selected = selection === 'following' && !account ? 'trending' : selection ?? (account ? 'following' : 'trending');
+  const selected = chooseInnerFeed(selection, Boolean(account));
   const options = account ? loggedInTabs : loggedOutTabs;
 
   return (

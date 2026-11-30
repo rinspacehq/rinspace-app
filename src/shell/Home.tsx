@@ -7,7 +7,7 @@ import type { DrawerAction } from '../AccountDrawer';
 import { secureUrl } from '../inner/api';
 import type { Status } from '../inner/api';
 import type { InnerSession } from '../inner/auth';
-import { Notifications } from '../inner/Notifications';
+import { Notifications, useInboxCount } from '../inner/Notifications';
 import { InnerScreen, signIn } from '../inner/Screen';
 import type { StackNav } from '../inner/Screen';
 import { InnerSearch } from '../inner/Search';
@@ -49,6 +49,10 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
   const [drawer, setDrawer] = useState(false);
   const inner = world === 'inner';
   const account = auth.session?.account;
+  const inbox = useInboxCount(inner ? auth.session?.token : undefined, focused);
+  useEffect(() => {
+    if (inner && tab === 'notifications') inbox.refresh();
+  }, [inbox.refresh, inner, tab]);
   const avatar = inner ? secureUrl(account?.avatar_static) : undefined;
   const openDrawer = useCallback(() => { Keyboard.dismiss(); setDrawer(true); }, []);
   const leading = <AccountTrigger avatar={avatar} open={openDrawer} />;
@@ -100,7 +104,7 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
 
   return <>
     <RootFrame tab={tab} drawerOpen={drawer} openDrawer={openDrawer} select={select} homeHint={homeHint}
-      publish={publish} publishBusy={inner && Boolean(auth.busy)}>
+      publish={publish} publishBusy={inner && Boolean(auth.busy)} notificationCount={inbox.count}>
       <Pane active={showing('home', true)}>
         <InnerScreen navigation={navigation} auth={auth} posted={posted} accountAction={leading} onLink={link}
           visible={focused && showing('home', true)} />
@@ -122,8 +126,9 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
       </Pane>
       <Pane active={showing('notifications')}>
         <PageHeader leading={inner ? undefined : leading} title={t('通知', 'Notifications')}>{inner && leading}</PageHeader>
-        {inner ? auth.session ? <Notifications key={auth.session.account.id} token={auth.session.token}
-          active={showing('notifications')} open={id => navigation.push('Thread', { id })} /> :
+        {inner ? auth.session ? <Notifications key={auth.session.account.id} token={auth.session.token} accountId={auth.session.account.id}
+          active={showing('notifications')} open={id => navigation.push('Thread', { id })}
+          profile={acct => navigation.push('Profile', { acct })} authenticate={() => signIn(auth)} updateCount={inbox.refresh} /> :
           <View style={{ gap: 6, alignItems: 'center' }}>
             <Feedback message={t('登录后查看里世界通知', 'Sign in to see inner-world notifications')} />
             <Action label={t('登录', 'Sign in')} onPress={() => signIn(auth)} disabled={Boolean(auth.busy)} />

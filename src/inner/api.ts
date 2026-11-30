@@ -51,6 +51,7 @@ export interface Status {
   spoiler_text: string;
   media_attachments: Attachment[];
   in_reply_to_id?: string | null;
+  in_reply_to_account_id?: string | null;
   replies_count: number;
   reblogs_count: number;
   favourites_count: number;
@@ -64,6 +65,10 @@ export interface Status {
 }
 
 export type Feed = 'trending' | 'live' | 'following';
+
+export function chooseInnerFeed(selection: Feed | undefined, signedIn: boolean): Feed {
+  return selection && (signedIn || selection !== 'following') ? selection : 'trending';
+}
 export type ProfileView = 'posts' | 'replies' | 'media';
 export type StatusFeed = Feed | { kind: 'profile'; id: string; view: ProfileView } | { kind: 'tag'; name: string };
 
@@ -124,11 +129,10 @@ export async function request<T>(path: string, options: RequestInit = {}, token?
 
 export type AccountConnection = 'followers' | 'following';
 
-export async function accountConnections(id: string, kind: AccountConnection, cursor?: string, signal?: AbortSignal, token?: string) {
-  const path = `/api/v1/accounts/${encodeURIComponent(id)}/${kind}`;
-  const query = new URLSearchParams({ limit: '30' });
-  if (cursor) query.set('max_id', cursor);
-  const { data, headers } = await requestWithHeaders<Account[]>(`${path}?${query}`, { signal }, token);
+export async function cursorPage<T>(path: string, query: URLSearchParams, cursor?: string, signal?: AbortSignal, token?: string) {
+  const params = new URLSearchParams(query);
+  if (cursor) params.set('max_id', cursor);
+  const { data, headers } = await requestWithHeaders<T>(`${path}?${params}`, { signal }, token);
   const link = headers.get('Link')?.match(/<([^>]+)>\s*;\s*rel="next"/i)?.[1];
   let next: string | undefined;
   if (link) {
@@ -142,6 +146,12 @@ export async function accountConnections(id: string, kind: AccountConnection, cu
       // Stop at the current page if the server sends an invalid link.
     }
   }
+  return { data, next };
+}
+
+export async function accountConnections(id: string, kind: AccountConnection, cursor?: string, signal?: AbortSignal, token?: string) {
+  const path = `/api/v1/accounts/${encodeURIComponent(id)}/${kind}`;
+  const { data, next } = await cursorPage<Account[]>(path, new URLSearchParams({ limit: '30' }), cursor, signal, token);
   return { accounts: data, next };
 }
 

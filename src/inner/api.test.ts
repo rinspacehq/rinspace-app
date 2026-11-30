@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountConnections, callbackCode, request, searchInner, timeline, voteInPoll } from './api.ts';
+import { accountConnections, callbackCode, chooseInnerFeed, request, searchInner, timeline, voteInPoll } from './api.ts';
 import type { Poll, Status } from './api.ts';
 import { nextReaction } from './reactions.ts';
+import { markNotificationsRead, mergeInbox, newerNotification, notificationMarker, notificationPage, notificationUnread } from './notificationApi.ts';
 import { conversationRows } from './conversation.ts';
 import { fittedTransform, limitPhotoTransform, postPhotos, zoomPhotoAround } from './photos.ts';
 import { defaultPollLimits, pollEnded, pollShare, preparePoll } from './polls.ts';
@@ -146,4 +147,75 @@ test('anchors zoom at the touch point and limits pan to the displayed photo dime
   assert.deepEqual(limitPhotoTransform({ x: 800, y: -800, scale: 2 }, viewport, 2), { x: 160, y: 0, scale: 2 });
   assert.deepEqual(limitPhotoTransform({ x: 800, y: 800, scale: 1 }, viewport, 2), fittedTransform);
   assert.equal(limitPhotoTransform({ x: 0, y: 0, scale: 9 }, viewport, 1).scale, 4);
+});
+
+test('defaults both signed-in and guest users to trending without losing an explicit selection', () => {
+  assert.equal(chooseInnerFeed(undefined, true), 'trending');
+  assert.equal(chooseInnerFeed(undefined, false), 'trending');
+  assert.equal(chooseInnerFeed('following', true), 'following');
+  assert.equal(chooseInnerFeed('following', false), 'trending');
+  assert.equal(chooseInnerFeed('live', true), 'live');
+});
+
+test('groups the matching sample accounts and statuses and keeps the actual server cursor', async context => {
+  const signal = new AbortController().signal;
+  context.mock.method(globalThis, 'fetch', async (raw: string, options: RequestInit) => {
+    const url = new URL(raw);
+    assert.equal(url.pathname, '/api/v2/notifications');
+    assert.deepEqual(url.searchParams.getAll('grouped_types[]'), ['favourite', 'reblog', 'follow']);
+    assert.equal(new Headers(options.headers).get('Authorization'), 'Bearer inbox-fixture');
+    return Response.json({
+      accounts: [{ id: '250', acct: 'tester' }], statuses: [{ id: '500' }],
+      notification_groups: [{ group_key: 'favourite-500', type: 'favourite', page_max_id: '120000000000000005',
+        most_recent_notification_id: '120000000000000005', sample_account_ids: ['390', '250'],
+        notifications_count: 3, status_id: '500', latest_page_notification_at: '2026-11-25T13:42:00Z' }],
+    }, { headers: { Link: '<https://rinspace.com/api/v2/notifications?max_id=120000000000000003>; rel="next"' } });
+  });
+  const page = await notificationPage('all', 'inbox-fixture', signal);
+  assert.equal(page.next, '120000000000000003');
+  assert.equal(page.items[0].status?.id, '500');
+  assert.equal(page.items[0].count, 3);
+  assert.equal(page.items[0].accounts[0].acct, 'tester');
+  assert.equal(mergeInbox(page.items, page.items).length, 1);
+});
+
+test('scopes the mentions filter and falls back only when the grouped endpoint is unavailable', async context => {
+  const signal = new AbortController().signal;
+  const calls: string[] = [];
+  let v2Status = 404;
+  context.mock.method(globalThis, 'fetch', async (url: string) => {
+    const path = new URL(url);
+    calls.push(path.pathname);
+    assert.deepEqual(path.searchParams.getAll('types[]'), ['mention']);
+    if (path.pathname === '/api/v2/notifications') return Response.json({}, { status: v2Status });
+    return Response.json([{ type: 'mention', id: '90', account: { id: '10' } }]);
+  });
+  const page = await notificationPage('mentions', 'fixture', signal);
+  assert.equal(page.version, 'legacy');
+  assert.equal(page.items[0].id, '90');
+  v2Status = 401;
+  await assert.rejects(notificationPage('mentions', 'fixture', signal));
+  assert.deepEqual(calls, ['/api/v2/notifications', '/api/v1/notifications', '/api/v2/notifications']);
+});
+
+test('retains the precise unread marker across large notification identifiers', async context => {
+  const read = '120000000000000003';
+  const later = '120000000000000004';
+  assert.equal(newerNotification(later, read), true);
+  assert.equal(newerNotification(read, later), false);
+  assert.equal(newerNotification('x', later), false);
+  let saved = read;
+  context.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    const path = new URL(url);
+    if (path.pathname.endsWith('/unread_count')) return Response.json({ count: saved === read ? 1 : 0 });
+    assert.equal(path.pathname, '/api/v1/markers');
+    if (options.method === 'POST') saved = JSON.parse(String(options.body)).notifications.last_read_id;
+    else assert.equal(path.searchParams.get('timeline[]'), 'notifications');
+    return Response.json({ notifications: { last_read_id: saved } });
+  });
+  const signal = new AbortController().signal;
+  assert.equal(await notificationMarker('fixture', signal), read);
+  assert.equal((await notificationUnread('fixture', signal)).count, 1);
+  assert.equal(await markNotificationsRead('fixture', later), later);
+  assert.equal((await notificationUnread('fixture', signal)).count, 0);
 });
