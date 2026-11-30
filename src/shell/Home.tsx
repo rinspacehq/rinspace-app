@@ -150,6 +150,6 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
       </Pane>
     </RootFrame>
     {drawer && <AccountDrawer side="left" account={identity} onAction={finish}
-      app={{ update: update?.version, recent: !inner, innerWeb: inner }} />}
+      app={{ world, update: update?.version }} />}
   </>;
 }

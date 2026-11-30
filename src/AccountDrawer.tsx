@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DrawerAccount } from './accountDrawerBridge';
 import { drawerDismissal } from './shell/navigation';
+import type { World } from './shell/navigation';
 
 const labels = {
   zh: { title: '个人账户', web: '在网页打开里世界', signIn: '登录', app: '关于 App', update: '可用更新', recent: '最近阅读', close: '关闭', profile: '个人主页', bookmarks: '收藏', writing: '创作中心', wallet: '钱包', settings: '设置', signOut: '退出登录', confirmSignOut: '退出当前账户？', cancel: '取消' },
@@ -23,7 +24,7 @@ type DrawerScreen = 'profile' | 'bookmarks' | 'creator' | 'settings';
 export type DrawerAction = { type: 'close' | 'sign-out' | 'sign-in' | 'app-info' | 'recent' | DrawerScreen } | { type: 'navigate'; path: string };
 type Guest = Pick<DrawerAccount, 'dark' | 'language'>;
 
-type AppDrawer = { recent?: boolean; update?: string; innerWeb?: boolean };
+type AppDrawer = { world: World; update?: string };
 
 export function AccountDrawer({ account, app, side = 'right', onAction }: { side?: 'left' | 'right'; account: DrawerAccount | Guest; app?: AppDrawer; onAction: (action: DrawerAction) => void }) {
   const theme = account.dark ? dark : light;
@@ -164,11 +165,16 @@ export function AccountDrawer({ account, app, side = 'right', onAction }: { side
                       {app && !link.screen && <Feather name="external-link" size={15} color={theme.secondary} />}
                     </Pressable>
                   ))}
-                  {app?.innerWeb && <Pressable accessibilityRole="button"
+                  {app?.world === 'outer' && !signedIn && <Pressable accessibilityRole="button" testID="rinspace-drawer-creator"
+                    onPress={() => finish({ type: 'creator' })} style={[styles.link, styles.linkRow]}>
+                    <Feather name="edit-3" size={20} color={theme.secondary} />
+                    <Text style={[styles.linkText, { color: theme.text }]}>{copy.writing}</Text>
+                  </Pressable>}
+                  {app?.world === 'inner' && <Pressable accessibilityRole="button"
                     onPress={() => finish({ type: 'navigate', path: '/explore?world=inner' })} style={styles.link}>
                     <Text style={[styles.linkText, { color: theme.text }]}>{copy.web}</Text>
                   </Pressable>}
-                  {app?.recent && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'recent' })} style={[styles.link, styles.linkRow]}>
+                  {app?.world === 'outer' && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'recent' })} style={[styles.link, styles.linkRow]}>
                     <Feather name="clock" size={20} color={theme.secondary} />
                     <Text style={[styles.linkText, { color: theme.text }]}>{copy.recent}</Text>
                   </Pressable>}
