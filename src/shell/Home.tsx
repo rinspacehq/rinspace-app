@@ -86,6 +86,12 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
       case 'creator':
         navigation.push('CreatorCenter');
         break;
+      case 'wallet':
+        navigation.push('Wallet');
+        break;
+      case 'sponsor':
+        navigation.push('Sponsor');
+        break;
       case 'settings':
         navigation.push('AppSettings', { world });
         break;
