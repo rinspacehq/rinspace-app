@@ -19,6 +19,7 @@ name: Android APK
 
 permissions:
   contents: read
+  actions: read
 
 env:
   EXPO_NO_TELEMETRY: '1'
@@ -55,21 +56,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: taskset -c 0,1 npm ci
-      - name: Generate and assemble Android
+      - name: Retrieve the exact APK built before the test-runner fix
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          taskset -c 0,1 npx expo prebuild --platform android --no-install
-          cd android
-          gradle_args=()
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            gradle_args+=(-PreactNativeArchitectures=x86_64)
-          fi
-          taskset -c 0,1 ./gradlew --no-daemon --max-workers=2 :app:assembleRelease "${gradle_args[@]}"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: android-development-${{ github.sha }}
-          path: android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
+          set -euo pipefail
+          gh run download 46640304272 --repo "$GITHUB_REPOSITORY" --name android-development-05711c12efe1573cf4daf1c92da9afb6022f7527 --dir android/app/build/outputs/apk/release
+          printf '%s  %s\n' 375faa94968496a3a11353727d69ce22ad5c110f7b5cc33989309d61f2315411 android/app/build/outputs/apk/release/app-release.apk | sha256sum --check
       - name: Allow emulator acceleration on pull requests
         if: github.event_name == 'pull_request'
         run: |

@@ -60,7 +60,8 @@ try:
     handoff('/wallet?view=conversion')
     tap(label('Appeals', '申诉'))
     handoff('/wallet?view=appeals')
-    back()
+    control('rinspace-wallet-page')
+    tap(label('Navigate up', '向上导航'))
 
     control(smoke['INNER_PAGE'])
     tap(control(smoke['HOME_TAB']))
@@ -90,7 +91,7 @@ try:
         handoff('/sponsor')
         print('The emulator has no system browser. Verified the exact target and tested the live site separately.', flush=True)
     control('rinspace-sponsor-page')
-    back()
+    tap(label('Navigate up', '向上导航'))
     control(smoke['OUTER_SECTION'])
     capture('06-return-to-outer-world')
 finally:
