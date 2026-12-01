@@ -13,14 +13,14 @@ import { drawerDismissal } from './shell/navigation';
 import type { World } from './shell/navigation';
 
 const labels = {
-  zh: { title: '个人账户', web: '在网页打开里世界', signIn: '登录', app: '关于 App', update: '可用更新', recent: '最近阅读', close: '关闭', profile: '个人主页', bookmarks: '收藏', writing: '创作中心', wallet: '钱包', settings: '设置', signOut: '退出登录', confirmSignOut: '退出当前账户？', cancel: '取消' },
-  en: { title: 'Your account', web: 'Open inner world on the web', signIn: 'Sign in', app: 'About the app', update: 'Update available', recent: 'Recently read', close: 'Close', profile: 'Profile', bookmarks: 'Bookmarks', writing: 'Creator center', wallet: 'Wallet', settings: 'Settings', signOut: 'Sign out', confirmSignOut: 'Sign out of this account?', cancel: 'Cancel' },
+  zh: { title: '个人账户', web: '在网页打开里世界', signIn: '登录', app: '关于 App', update: '可用更新', recent: '最近阅读', close: '关闭', profile: '个人主页', bookmarks: '收藏', writing: '创作中心', wallet: '钱包', sponsor: '赞助芥子环', settings: '设置', signOut: '退出登录', confirmSignOut: '退出当前账户？', cancel: '取消' },
+  en: { title: 'Your account', web: 'Open inner world on the web', signIn: 'Sign in', app: 'About the app', update: 'Update available', recent: 'Recently read', close: 'Close', profile: 'Profile', bookmarks: 'Bookmarks', writing: 'Creator center', wallet: 'Wallet', sponsor: 'Sponsor Rinspace', settings: 'Settings', signOut: 'Sign out', confirmSignOut: 'Sign out of this account?', cancel: 'Cancel' },
 };
 
 const light = { panel: '#f5f7fa', text: '#293a4d', secondary: '#526477', accent: '#295575', divider: '#d7e0e8', pressed: '#e4ebf2' };
 const dark = { panel: '#0b1218', text: '#e6edf5', secondary: '#a5b5c5', accent: '#b3d3f2', divider: '#344352', pressed: '#263645' };
 
-type DrawerScreen = 'profile' | 'bookmarks' | 'creator' | 'settings';
+type DrawerScreen = 'profile' | 'bookmarks' | 'creator' | 'settings' | 'wallet' | 'sponsor';
 export type DrawerAction = { type: 'close' | 'sign-out' | 'sign-in' | 'app-info' | 'recent' | DrawerScreen } | { type: 'navigate'; path: string };
 type Guest = Pick<DrawerAccount, 'dark' | 'language'>;
 
@@ -91,13 +91,20 @@ export function AccountDrawer({ account, app, side = 'right', onAction }: { side
 
   const signedIn = 'profilePath' in account ? account : undefined;
   const inner = Boolean(signedIn?.handle);
-  const links: { label: string; path: string; screen?: DrawerScreen; icon: ComponentProps<typeof Feather>['name'] }[] = signedIn ? [
-    { label: copy.profile, path: signedIn.profilePath, screen: 'profile', icon: 'user' },
-    inner ? { label: copy.bookmarks, path: '/bookmarks?world=inner', screen: 'bookmarks', icon: 'bookmark' }
-      : { label: copy.wallet, path: '/wallet', icon: 'credit-card' },
-    { label: copy.writing, path: '/creator', screen: 'creator', icon: 'edit-3' },
-    { label: copy.settings, path: inner ? '/settings/preferences/appearance?world=inner' : '/settings', screen: 'settings', icon: 'settings' },
-  ] : [];
+  const links: { label: string; path: string; screen?: DrawerScreen; icon: ComponentProps<typeof Feather>['name'] }[] = [];
+  if (signedIn) {
+    links.push({ label: copy.profile, path: signedIn.profilePath, screen: 'profile', icon: 'user' });
+    if (inner) links.push({ label: copy.bookmarks, path: '/bookmarks?world=inner', screen: 'bookmarks', icon: 'bookmark' });
+    else if (!app) links.push({ label: copy.wallet, path: '/wallet', icon: 'credit-card' });
+    links.push({ label: copy.writing, path: '/creator', screen: 'creator', icon: 'edit-3' });
+  }
+  if (app) {
+    links.push(
+      { label: copy.wallet, path: '/wallet', screen: 'wallet', icon: 'credit-card' },
+      { label: copy.sponsor, path: '/sponsor', screen: 'sponsor', icon: 'heart' },
+    );
+  }
+  if (signedIn) links.push({ label: copy.settings, path: inner ? '/settings/preferences/appearance?world=inner' : '/settings', screen: 'settings', icon: 'settings' });
 
   return (
     <Modal
@@ -156,13 +163,12 @@ export function AccountDrawer({ account, app, side = 'right', onAction }: { side
                     <Pressable
                       accessibilityRole="button"
                       key={link.path}
-                      testID={app ? `rinspace-drawer-${link.screen ?? 'wallet'}` : undefined}
+                      testID={app && link.screen ? `rinspace-drawer-${link.screen}` : undefined}
                       onPress={() => finish(app && link.screen ? { type: link.screen } : { type: 'navigate', path: link.path })}
                       style={({ pressed }) => [styles.link, styles.linkRow, pressed && { backgroundColor: theme.pressed }]}
                     >
                       <Feather name={link.icon} size={20} color={theme.secondary} />
                       <Text style={[styles.linkText, styles.linkLabel, { color: theme.text }]}>{link.label}</Text>
-                      {app && !link.screen && <Feather name="external-link" size={15} color={theme.secondary} />}
                     </Pressable>
                   ))}
                   {app?.world === 'outer' && !signedIn && <Pressable accessibilityRole="button" testID="rinspace-drawer-creator"

@@ -38,6 +38,7 @@ import { Graph } from './src/outer/Graph';
 import { OuterAccount } from './src/outer/Account';
 import { Browse } from './src/outer/Browse';
 import { RecentArticles } from './src/outer/RecentArticles';
+import { Sponsor, Wallet, openSupportPage } from './src/outer/Support';
 import { AppInfo } from './src/updates/AppInfo';
 import { useUpdates } from './src/updates/useUpdates';
 import { NativeHome } from './src/shell/Home';
@@ -309,6 +310,10 @@ function Navigation() {
     else if (target?.screen === 'Profile') navigation.push('Profile', { acct: target.acct });
     else if (target?.screen === 'InnerTopic') navigation.push('InnerTopic', { name: target.name });
     else if (target?.screen === 'Home') openTarget(target);
+    else if (navigationTarget(raw) === 'site' && url.pathname === '/wallet') {
+      if (url.search || url.hash) void openSupportPage(raw);
+      else navigation.push('Wallet');
+    } else if (navigationTarget(raw) === 'site' && url.pathname === '/sponsor') navigation.push('Sponsor');
     else if (url.origin === siteOrigin) navigation.push('Web', { url: raw });
     else if (navigationTarget(raw) === 'system') void Linking.openURL(raw).catch(() => Alert.alert(t('无法打开链接', 'Couldn’t open link')));
   }
@@ -396,6 +401,8 @@ function Navigation() {
         <Stack.Screen name="RecentArticles" options={{ title: t('最近阅读', 'Recently read') }}>
           {({ navigation }) => <RecentArticles open={id => navigation.push('Article', { id })} />}
         </Stack.Screen>
+        <Stack.Screen name="Wallet" component={Wallet} options={{ title: t('钱包', 'Wallet') }} />
+        <Stack.Screen name="Sponsor" component={Sponsor} options={{ title: t('赞助', 'Sponsor') }} />
         <Stack.Screen name="AppSettings" options={{ title: t('设置', 'Settings') }}>
           {({ navigation, route }) => <AccountSettings world={route.params.world} token={auth.session?.token}
             openAbout={() => navigation.push('AppInfo')} openWeb={url => navigation.push('Web', { url })} />}

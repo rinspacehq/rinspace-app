@@ -29,6 +29,8 @@ export type Routes = {
   RecentArticles: undefined;
   OuterProfile: undefined;
   CreatorCenter: undefined;
+  Wallet: undefined;
+  Sponsor: undefined;
   AppSettings: { world: World };
   Graph: undefined;
   Browse: { kind: BrowseKind; tagId?: string; title?: string };
