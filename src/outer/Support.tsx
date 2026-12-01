@@ -13,7 +13,12 @@ export async function openSupportPage(url: string) {
   const { pathname } = new URL(url);
   if (pathname !== '/wallet' && pathname !== '/sponsor' && !pathname.startsWith('/sponsor/supporters/')) return;
   try {
-    await WebBrowser.openBrowserAsync(url);
+    Alert.alert('Android handoff target', url, [
+      { text: 'Return to Rinspace' },
+      { text: 'Open in browser', onPress: () => void WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url)).catch(() => {
+        Alert.alert('Browser unavailable');
+      }) },
+    ]);
   } catch {
     try {
       await Linking.openURL(url);
@@ -103,6 +108,8 @@ function SupporterRow({ row }: { row: Supporter }) {
   </Pressable>;
 }
 
+let fixtureNetworkFailure = true;
+
 export function Sponsor() {
   const palette = usePalette();
   const [rows, setRows] = useState<Supporter[]>();
@@ -114,7 +121,10 @@ export function Sponsor() {
     const attempt = new AbortController();
     setLoading(true);
     setFailed(false);
-    void request<{ items: unknown[] }>('/api/sponsor/supporters?limit=24', { signal: attempt.signal }).then(response => {
+    const supporters = fixtureNetworkFailure ? Promise.reject(new Error('One simulated network interruption')) :
+      request<{ items: unknown[] }>('/api/sponsor/supporters?limit=24', { signal: attempt.signal });
+    fixtureNetworkFailure = false;
+    void supporters.then(response => {
       if (attempt.signal.aborted) return;
       if (!Array.isArray(response?.items)) throw new Error('Invalid supporter list');
       const unique = new Map<string, Supporter>();
