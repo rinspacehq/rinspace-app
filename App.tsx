@@ -183,7 +183,7 @@ function Navigation() {
   const primarySid = outer.getSessionId();
   const auth = {
     ...inner,
-    session: primarySid && inner.session?.parentSid !== primarySid ? null : inner.session,
+    session: inner.session?.parentSid === primarySid ? inner.session : null,
     signOut: signOutAccount,
   };
   const account = { ...outer, signOut: signOutAccount };

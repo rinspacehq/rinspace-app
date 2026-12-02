@@ -147,7 +147,7 @@ export function useOuterSession() {
   }
 
   function signIn() {
-    if (stored.current) return Promise.resolve(true);
+    if (stored.current && user) return Promise.resolve(true);
     if (login.current) return login.current.result;
     if (busy) return Promise.resolve(false);
     let finish!: (success: boolean) => void;
