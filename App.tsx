@@ -38,7 +38,8 @@ import { Graph } from './src/outer/Graph';
 import { OuterAccount } from './src/outer/Account';
 import { Browse } from './src/outer/Browse';
 import { RecentArticles } from './src/outer/RecentArticles';
-import { Sponsor, Wallet, openSupportPage } from './src/outer/Support';
+import { Sponsor, openSupportPage } from './src/outer/Support';
+import { NativeWallet, WalletReceipt } from './src/outer/NativeWallet';
 import { AppInfo } from './src/updates/AppInfo';
 import { useUpdates } from './src/updates/useUpdates';
 import { NativeHome } from './src/shell/Home';
@@ -311,7 +312,7 @@ function Navigation() {
     else if (target?.screen === 'InnerTopic') navigation.push('InnerTopic', { name: target.name });
     else if (target?.screen === 'Home') openTarget(target);
     else if (navigationTarget(raw) === 'site' && url.pathname === '/wallet') {
-      if (url.search || url.hash) void openSupportPage(raw);
+      if (url.hash || (url.search && (url.searchParams.get('view') !== 'statements' || url.searchParams.has('operation')))) void openSupportPage(raw);
       else navigation.push('Wallet');
     } else if (navigationTarget(raw) === 'site' && url.pathname === '/sponsor') navigation.push('Sponsor');
     else if (url.origin === siteOrigin) navigation.push('Web', { url: raw });
@@ -401,8 +402,16 @@ function Navigation() {
         <Stack.Screen name="RecentArticles" options={{ title: t('最近阅读', 'Recently read') }}>
           {({ navigation }) => <RecentArticles open={id => navigation.push('Article', { id })} />}
         </Stack.Screen>
-        <Stack.Screen name="Wallet" component={Wallet} options={{ title: t('钱包', 'Wallet') }} />
-        <Stack.Screen name="Sponsor" component={Sponsor} options={{ title: t('赞助', 'Sponsor') }} />
+        <Stack.Screen name="Wallet" options={{ title: t('钱包', 'Wallet') }}>
+          {({ navigation }) => <NativeWallet auth={outer} login={() => signInOuter(navigation)}
+            openReceipt={id => navigation.push('WalletReceipt', { id })} />}
+        </Stack.Screen>
+        <Stack.Screen name="WalletReceipt" options={{ title: t('交易凭证', 'Receipt') }}>
+          {({ navigation, route }) => <WalletReceipt id={route.params.id} auth={outer} login={() => signInOuter(navigation)} />}
+        </Stack.Screen>
+        <Stack.Screen name="Sponsor" options={{ title: t('赞助', 'Sponsor') }}>
+          {({ navigation }) => <Sponsor auth={outer} login={() => signInOuter(navigation)} />}
+        </Stack.Screen>
         <Stack.Screen name="AppSettings" options={{ title: t('设置', 'Settings') }}>
           {({ navigation, route }) => <AccountSettings world={route.params.world} token={auth.session?.token}
             openAbout={() => navigation.push('AppInfo')} openWeb={url => navigation.push('Web', { url })} />}

@@ -30,6 +30,7 @@ export type Routes = {
   OuterProfile: undefined;
   CreatorCenter: undefined;
   Wallet: undefined;
+  WalletReceipt: { id: string };
   Sponsor: undefined;
   AppSettings: { world: World };
   Graph: undefined;

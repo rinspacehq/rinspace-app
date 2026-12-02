@@ -29,12 +29,12 @@ export function AccountRow({ label, detail, icon, onPress, web, testID }: {
   </Pressable>;
 }
 
-export function AccountPage({ children, testID, refresh, loading = false }: {
-  children: ReactNode; testID: string; refresh?: () => void; loading?: boolean;
+export function AccountPage({ children, testID, refresh, loading = false, keyboardShouldPersistTaps }: {
+  children: ReactNode; testID: string; refresh?: () => void; loading?: boolean; keyboardShouldPersistTaps?: 'handled';
 }) {
   const palette = usePalette();
   return <SafeAreaView edges={['left', 'right', 'bottom']} style={[styles.screen, { backgroundColor: palette.background }]}>
-    <ScrollView testID={testID} contentContainerStyle={styles.page}
+    <ScrollView testID={testID} contentContainerStyle={styles.page} keyboardShouldPersistTaps={keyboardShouldPersistTaps}
       refreshControl={refresh ? <RefreshControl refreshing={loading} onRefresh={refresh} /> : undefined}>
       {children}
     </ScrollView>
