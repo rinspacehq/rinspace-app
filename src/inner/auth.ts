@@ -42,7 +42,7 @@ async function revoke(app: AppRegistration, token: string) {
 async function beginLogin(primaryToken: string, parentSid: string): Promise<Session> {
   const app = await registration();
   const { access_token: token } = await postJson<{ access_token: string }>(
-    '/rinspace/auth/mobile/inner-session', app, primaryToken,
+    '/rinspace/api/mobile/inner-session', app, primaryToken,
   );
   if (!token) throw new Error('Missing inner-world session');
   try {
