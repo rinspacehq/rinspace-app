@@ -21,6 +21,7 @@ PROFILE = {'个人主页', 'Profile'}
 PROFILE_REPLIES = {'推文和回复', 'Posts & replies'}
 ACCOUNT_DRAWER = {'个人账户', 'Your account'}
 SIGN_IN = {'登录', 'Sign in'}
+NATIVE_SIGN_IN = {'登录芥子环', 'Sign in to Rinspace'}
 ABOUT = {'关于 App', 'About the app'}
 CHECK_UPDATES = {'检查更新', 'Check for updates'}
 RECENT = {'最近阅读', 'Recently read'}
@@ -372,7 +373,7 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             tap(find_control(ACCOUNT_DRAWER))
             find_control(SIGN_IN)
             tap(find_control(SIGN_IN))
-            find_control({'登录芥子环', 'Sign in to Rinspace'}, timeout=30)
+            find_control(NATIVE_SIGN_IN, timeout=30)
             capture('43-native-account-login')
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             find_control(set(), OUTER_SECTION)
@@ -445,7 +446,8 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             find_control(set(), 'rinspace-native-comments')
             tap(find_control(SIGN_IN))
-            find_control({'需要登录', 'Sign in required'})
+            find_control(NATIVE_SIGN_IN, timeout=30)
+            capture('44-native-comment-sign-in')
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             find_control({'reply-draft'})
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
