@@ -138,7 +138,7 @@ export function ArticleEditor({ auth, open, onLink, id, legacyOwner }: {
   async function submit() {
     if (!draft?.title.trim() || !draft.markdown.trim() || busy || (id && !project)) return;
     if (!auth.user) {
-      await auth.signIn();
+      auth.signIn();
       return;
     }
     setBusy('publish');
@@ -232,8 +232,7 @@ export function ArticleEditor({ auth, open, onLink, id, legacyOwner }: {
             editable={!busy && !destination && !draft.publishedId} style={[styles.field, styles.source, field]} />
         )}
         {(message || auth.error) && <Text accessibilityLiveRegion="polite" style={{ color: palette.secondary }}>
-          {message ?? (auth.error === 'unavailable' ? t('表世界手机授权暂未开放，草稿可继续在本机编辑', 'Mobile sign-in is unavailable. You can keep editing locally.')
-            : t('登录暂时未能完成', 'Couldn’t finish signing in.'))}
+          {message ?? t('登录暂时未能完成', 'Couldn’t finish signing in.')}
         </Text>}
         <Action disabled={Boolean(busy || auth.busy) || !draft.title.trim() || !draft.markdown.trim()}
           label={destination ? t('打开文章', 'Open article') : busy === 'publish' ? t('发布中…', 'Publishing…') : draft.publishedId ? t('查看发布进度', 'Check publication') : auth.user ? t('发布文章', 'Publish') : t('登录后发布', 'Sign in to publish')}
