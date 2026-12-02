@@ -52,6 +52,7 @@ import { Comments } from './src/outer/Comments';
 import { ArticleEditor } from './src/outer/Editor';
 import { MarkdownPublisher } from './src/outer/MarkdownPublisher';
 import { useOuterSession } from './src/outer/auth';
+import { AccountLogin } from './src/outer/AccountLogin';
 import { Feedback, t, usePalette } from './src/inner/ui';
 
 const webScript = accountDrawerScript(Platform.OS === 'ios') + (Platform.OS === 'android' ? androidWebStyleScript : '');
@@ -172,13 +173,37 @@ const worldKey = '@rinspace/current-world';
 
 function Navigation() {
   const palette = usePalette();
-  const auth = useInnerSession();
   const outer = useOuterSession();
+  const inner = useInnerSession(outer);
+  async function signOutAccount() {
+    if (!outer.getSessionId()) return inner.signOut();
+    if (inner.busy || !await outer.signOut()) return false;
+    return inner.signOut(true);
+  }
+  const primarySid = outer.getSessionId();
+  const auth = {
+    ...inner,
+    session: inner.session?.parentSid === primarySid ? inner.session : null,
+    signOut: signOutAccount,
+  };
+  const account = { ...outer, signOut: signOutAccount };
   const updates = useUpdates();
   const nav = useNavigationContainerRef<Routes>();
   const [world, setWorld] = useState<World>();
   const [tab, setTab] = useState<RootTab>('home');
   const [section, setSection] = useState<OuterSection>('community');
+  const syncAttempt = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (world !== 'inner') {
+      syncAttempt.current = undefined;
+      return;
+    }
+    if (!outer.user || outer.busy || inner.busy || !primarySid) return;
+    if (syncAttempt.current === primarySid || inner.session?.parentSid === primarySid) return;
+    syncAttempt.current = primarySid;
+    void inner.signIn(false);
+  }, [inner.busy, inner.session?.parentSid, inner.signIn, outer.busy, outer.user, primarySid, world]);
+
   const activeTab = useRef<RootTab>('home');
   const activeSection = useRef<OuterSection>('community');
   const selectTab = useCallback((next: RootTab) => {
@@ -354,13 +379,6 @@ function Navigation() {
     AccessibilityInfo.announceForAccessibility(t('已回复', 'Reply sent'));
   }
 
-  function signInOuter(navigation: StackNav) {
-    if (outer.error === 'unavailable') navigation.push('Web', { url: '/me' });
-    else void outer.signIn().then(result => {
-      if (result === 'unavailable' && navigation.isFocused()) navigation.push('Web', { url: '/me' });
-    });
-  }
-
   function confirmPublished(navigation: StackNav, status: Status, kind: 'post' | 'edit') {
     const state = navigation.getState();
     const destination = state.routes[state.index - 1];
@@ -377,6 +395,7 @@ function Navigation() {
       pendingLink.current = undefined;
       if (next) openTarget(next);
     }}>
+      {outer.loginOpen && <AccountLogin completeLogin={outer.completeLogin} close={outer.closeLogin} />}
       <StatusBar style={palette.dark ? 'light' : 'dark'} />
       <PostChangesProvider account={auth.session?.account.id}>
       <ReplyEntry.Provider value={openReply}>
@@ -391,8 +410,8 @@ function Navigation() {
           }}>{children}</DetailFrame> : <>{children}</>}>
         <Stack.Screen name="Inner" options={{ headerShown: false }}>
           {({ navigation }) => world ? <NativeHome world={world} tab={tab} select={selectRootTab}
-            section={section} selectSection={selectSection} auth={auth} outer={outer} navigation={navigation}
-            link={url => openLink(navigation, url)} signInOuter={() => signInOuter(navigation)}
+            section={section} selectSection={selectSection} auth={auth} outer={account} navigation={navigation}
+            link={url => openLink(navigation, url)} signInOuter={outer.signIn}
             update={updates.available} posted={currentPost} publish={() => publish(navigation)} /> : <Feedback loading />}
         </Stack.Screen>
         <Stack.Screen name="AppInfo" options={{ title: t('关于 App', 'About the app') }}>
@@ -409,13 +428,13 @@ function Navigation() {
         </Stack.Screen>
         <Stack.Screen name="OuterProfile" options={{ title: t('个人主页', 'Profile') }}>
           {({ navigation }) => <OuterAccount key={outer.user?.id ?? 'guest'} view="profile" accountId={outer.user?.id}
-            token={outer.token} name={outer.user?.displayName} signIn={() => signInOuter(navigation)}
+            token={outer.token} name={outer.user?.displayName} signIn={outer.signIn}
             open={item => navigation.push('Article', { id: item.id })} openEditor={id => navigation.push('MarkdownPublish', { id })}
             openCreator={() => navigation.push('CreatorCenter')} openWeb={url => navigation.push('Web', { url })} />}
         </Stack.Screen>
         <Stack.Screen name="CreatorCenter" options={{ title: t('创作中心', 'Creator center') }}>
           {({ navigation }) => <OuterAccount key={outer.user?.id ?? 'guest'} view="creator" accountId={outer.user?.id}
-            token={outer.token} name={outer.user?.displayName} signIn={() => signInOuter(navigation)}
+            token={outer.token} name={outer.user?.displayName} signIn={outer.signIn}
             open={item => navigation.push('Article', { id: item.id })} openEditor={id => navigation.push('MarkdownPublish', { id })}
             openCreator={() => navigation.push('CreatorCenter')} openWeb={url => navigation.push('Web', { url })} />}
         </Stack.Screen>
@@ -427,7 +446,7 @@ function Navigation() {
         </Stack.Screen>
         <Stack.Screen name="Comments" options={{ title: t('评论', 'Comments') }}>
           {({ navigation, route }) => <Comments {...route.params} auth={outer}
-            onLink={url => openLink(navigation, url)} signIn={() => navigation.push('Web', { url: '/me' })} />}
+            onLink={url => openLink(navigation, url)} signIn={outer.signIn} />}
         </Stack.Screen>
         <Stack.Screen name="BookReader" options={{ title: t('阅读', 'Read') }}>
           {({ navigation, route }) => <BookReader key={route.params.id} navigation={navigation} id={route.params.id}
