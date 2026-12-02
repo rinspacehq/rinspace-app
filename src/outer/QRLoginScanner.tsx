@@ -114,15 +114,13 @@ export function QRLoginScanner({ onClose, getToken, getSessionId }: {
           <IconButton name="x" label={t('关闭', 'Close')} disabled={approving} onPress={close} />
         </View>
         <ScrollView contentContainerStyle={styles.content} testID="rinspace-qr-scanner">
-          {scanner.step === 'scan' && (permission?.granted ? <>
-            <Text style={[styles.copy, { color: palette.secondary }]}>{t('对准官网登录弹窗中的二维码。', 'Point the camera at the code on the Rinspace sign-in screen.')}</Text>
-            {cameraActive && <CameraView facing="back" style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+          {scanner.step === 'scan' && (permission?.granted ? (
+            cameraActive && <CameraView facing="back" style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
               onBarcodeScanned={event => void scan(event.data)}
-              onMountError={() => setScanner({ step: 'error', message: t('相机暂时不可用。', 'The camera is unavailable.') })} />}
-          </> : <>
-            <Text style={[styles.copy, { color: palette.secondary }]}>{t('允许使用相机后即可扫码。', 'Allow camera access to scan a QR code.')}</Text>
+              onMountError={() => setScanner({ step: 'error', message: t('相机暂时不可用。', 'The camera is unavailable.') })} />
+          ) : (
             <Action label={permission?.canAskAgain === false ? t('打开权限设置', 'Open settings') : t('允许使用相机', 'Allow camera access')} onPress={cameraPermission} />
-          </>)}
+          ))}
           {scanner.step === 'reading' && <Feedback loading />}
           {scanner.step === 'error' && <>
             <Feedback message={scanner.message} />

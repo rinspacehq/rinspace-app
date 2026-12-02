@@ -169,10 +169,10 @@ export function AccountLogin({ completeLogin, close }: {
                   </Text>
                 </Pressable>
               </>}
-              {mode === 'sms' && !challenge && <Text style={{ color: palette.secondary }}>{t('未注册的手机号验证后将创建账号。', 'New phone numbers register after verification.')}</Text>}
               {message && <Text accessibilityRole="alert" style={{ color: palette.text }}>{message}</Text>}
               <Action label={pending ? t('请稍候…', 'Please wait…')
-                : (mode === 'password' || challenge) ? t('登录', 'Sign in') : t('发送验证码', 'Send code')}
+                : mode === 'password' ? t('登录', 'Sign in')
+                : challenge ? t('登录 / 注册', 'Sign in / Register') : t('发送验证码', 'Send code')}
                 disabled={!canSubmit || pending} onPress={() => void submit()} />
             </>}
           </ScrollView>
