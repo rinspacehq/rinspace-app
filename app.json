@@ -2,11 +2,11 @@
   "expo": {
     "name": "芥子环",
     "slug": "rinspace-app",
-    "version": "0.2.18",
+    "version": "0.2.19",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.rinspace.app",
-      "versionCode": 21,
+      "versionCode": 22,
       "intentFilters": [
         {
           "action": "VIEW",
@@ -66,8 +66,17 @@
         "expo-image-picker",
         {
           "photosPermission": "允许芥子环选择要发布的图片。",
-          "cameraPermission": false,
+          "cameraPermission": "允许芥子环扫描官网登录二维码。",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "允许芥子环扫描官网登录二维码。",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
         }
       ],
       [
