@@ -70,15 +70,26 @@ jobs:
           name: android-development-${{ github.sha }}
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-      - name: Allow emulator acceleration on pull requests
-        if: github.event_name == 'pull_request'
+  device-smoke:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: android-development-${{ github.sha }}
+          path: candidate
+      - name: Allow emulator acceleration
         run: |
           if [[ -c /dev/kvm ]]; then
             sudo chown "$(id -u):$(id -g)" /dev/kvm
             sudo chmod 0660 /dev/kvm
           fi
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        if: github.event_name == 'pull_request'
         env:
           CHECK_NATIVE_INNER: 'true'
           CHECK_NATIVE_OUTER: 'true'
@@ -92,9 +103,9 @@ jobs:
           emulator-boot-timeout: 900
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: python3 scripts/android-smoke.py android/app/build/outputs/apk/release/app-release.apk
+          script: python3 scripts/android-smoke.py candidate/app-release.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always() && github.event_name == 'pull_request'
+        if: always()
         with:
           name: android-device-evidence
           path: device-evidence/

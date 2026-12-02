@@ -17,6 +17,7 @@ import type { useOuterSession } from '../outer/auth';
 import { Browse, BrowseEntrypoints } from '../outer/Browse';
 import { OuterHome } from '../outer/Home';
 import { OuterNotifications } from '../outer/Notifications';
+import { QRLoginScanner } from '../outer/QRLoginScanner';
 import type { AndroidUpdate } from '../updates/releases';
 import { useUpdatePrompt } from '../updates/useUpdatePrompt';
 import { AccountTrigger, FeedPicker, PageHeader, Pane, RootFrame } from './layout';
@@ -47,6 +48,7 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
   const palette = usePalette();
   const focused = useIsFocused();
   const [drawer, setDrawer] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const inner = world === 'inner';
   const account = auth.session?.account;
   const inbox = useInboxCount(inner ? auth.session?.token : undefined, focused);
@@ -75,6 +77,9 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
         break;
       case 'recent':
         navigation.push('RecentArticles');
+        break;
+      case 'scan':
+        void outer.signIn().then(authorized => { if (authorized) setScanning(true); });
         break;
       case 'profile':
         if (inner && account) navigation.push('Profile', { acct: account.acct });
@@ -118,7 +123,7 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
   const homeHint = atHome
     ? inner ? t('切换到表世界', 'Switch to the outer world') : t('切换到里世界', 'Switch to the inner world')
     : undefined;
-  useUpdatePrompt(update, focused && !drawer && atHome);
+  useUpdatePrompt(update, focused && !drawer && !scanning && atHome);
 
   return <>
     <RootFrame tab={tab} drawerOpen={drawer} openDrawer={openDrawer} select={select} homeHint={homeHint}
@@ -157,5 +162,6 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
     </RootFrame>
     {drawer && <AccountDrawer side="left" account={identity} onAction={finish}
       app={{ world, update: update?.version }} />}
+    {scanning && <QRLoginScanner onClose={() => setScanning(false)} getToken={outer.getToken} getSessionId={outer.getSessionId} />}
   </>;
 }

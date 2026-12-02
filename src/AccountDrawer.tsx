@@ -20,7 +20,7 @@ const labels = {
 const light = { panel: '#f5f7fa', text: '#293a4d', secondary: '#526477', accent: '#295575', divider: '#d7e0e8', pressed: '#e4ebf2' };
 const dark = { panel: '#0b1218', text: '#e6edf5', secondary: '#a5b5c5', accent: '#b3d3f2', divider: '#344352', pressed: '#263645' };
 
-type DrawerScreen = 'profile' | 'bookmarks' | 'creator' | 'settings' | 'wallet' | 'sponsor';
+type DrawerScreen = 'profile' | 'bookmarks' | 'creator' | 'settings' | 'wallet' | 'sponsor' | 'scan';
 export type DrawerAction = { type: 'close' | 'sign-out' | 'sign-in' | 'app-info' | 'recent' | DrawerScreen } | { type: 'navigate'; path: string };
 type Guest = Pick<DrawerAccount, 'dark' | 'language'>;
 
@@ -99,6 +99,7 @@ export function AccountDrawer({ account, app, side = 'right', onAction }: { side
     links.push({ label: copy.writing, path: '/creator', screen: 'creator', icon: 'edit-3' });
   }
   if (app) {
+    links.unshift({ label: account.language === 'zh' ? '扫一扫' : 'Scan QR code', path: '/scan', screen: 'scan', icon: 'maximize' });
     links.push(
       { label: copy.wallet, path: '/wallet', screen: 'wallet', icon: 'credit-card' },
       { label: copy.sponsor, path: '/sponsor', screen: 'sponsor', icon: 'heart' },
