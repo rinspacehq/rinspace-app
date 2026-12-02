@@ -136,6 +136,18 @@ def screen_size():
     return tuple(map(int, sizes[-1]))
 
 
+def find_focused_post():
+    width, height = screen_size()
+    for attempt in range(5):
+        try:
+            return find_control(set(), NATIVE_DETAIL, timeout=8)
+        except RuntimeError:
+            if attempt == 4:
+                raise
+            adb('shell', 'input', 'swipe', str(width // 2), str(height * 4 // 5),
+                str(width // 2), str(height // 4), '350')
+
+
 def open_publication(path):
     adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d',
         f'https://rinspace.com{path}', '-n', f'{APP_ID}/.MainActivity')
@@ -339,8 +351,8 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             capture('01-inner')
             tap((screen_size()[0] // 100, post[1]))
             find_control(CONVERSATION)
-            find_control(set(), NATIVE_DETAIL)
             find_control(set(), 'rinspace-thread-reply-button')
+            find_focused_post()
             capture('06-native-thread')
             tap(find_control(set(), 'rinspace-post-menu-'))
             find_control({'复制链接', 'Copy link'})
