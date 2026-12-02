@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react';
 import { Alert, AppState, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { request, secureUrl } from '../inner/api';
-import { Action, Feedback, t, usePalette } from '../inner/ui';
+import { Feedback, t, usePalette } from '../inner/ui';
 import { navigationTarget, siteOrigin } from '../navigation';
 import { AccountPage, AccountRow } from '../shell/AccountSettings';
+import type { useOuterSession } from './auth';
+import { NativeSponsorForm } from './NativeSponsor';
 
 export async function openSupportPage(url: string) {
   if (navigationTarget(url) !== 'site') return;
@@ -21,33 +23,6 @@ export async function openSupportPage(url: string) {
       Alert.alert(t('暂时无法打开官网', 'Couldn’t open the website'));
     }
   }
-}
-
-export function Wallet() {
-  const palette = usePalette();
-  const web = (view?: 'recharge' | 'statements' | 'conversion' | 'appeals') => {
-    const url = new URL('/wallet', siteOrigin);
-    if (view) url.searchParams.set('view', view);
-    void openSupportPage(url.href);
-  };
-  return <AccountPage testID="rinspace-wallet-page">
-    <View style={[styles.summary, { backgroundColor: palette.surface, borderColor: palette.line }]}>
-      <Feather name="credit-card" size={24} color={palette.accent} />
-      <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>{t('善功钱包', 'Shangong wallet')}</Text>
-      <Text style={[styles.description, { color: palette.secondary }]}>
-        {t('在芥子环官网登录后查看善功和善功（绑）余额。', 'Sign in on Rinspace to see your ordinary and bound Shangong balances.')}
-      </Text>
-      <Action label={t('查看余额', 'View balances')} onPress={() => web()} />
-    </View>
-    <View style={styles.group}>
-      <AccountRow label={t('充值', 'Top up')} icon="plus-circle" web testID="rinspace-wallet-recharge" onPress={() => web('recharge')} />
-      <AccountRow label={t('交易记录', 'Transactions')} icon="list" web testID="rinspace-wallet-transactions" onPress={() => web('statements')} />
-    </View>
-    <View style={styles.group}>
-      <AccountRow label={t('善功转换', 'Convert Shangong')} icon="repeat" web onPress={() => web('conversion')} />
-      <AccountRow label={t('申诉', 'Appeals')} icon="help-circle" web onPress={() => web('appeals')} />
-    </View>
-  </AccountPage>;
 }
 
 type Supporter = {
@@ -103,7 +78,7 @@ function SupporterRow({ row }: { row: Supporter }) {
   </Pressable>;
 }
 
-export function Sponsor() {
+export function Sponsor({ auth, login }: { auth: ReturnType<typeof useOuterSession>; login: () => void }) {
   const palette = usePalette();
   const [rows, setRows] = useState<Supporter[]>();
   const [loading, setLoading] = useState(true);
@@ -144,9 +119,10 @@ export function Sponsor() {
       <Feather name="heart" size={24} color={palette.accent} />
       <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>{t('支持芥子环', 'Support Rinspace')}</Text>
       <Text style={[styles.description, { color: palette.secondary }]}>
-        {t('到芥子环官网选择金额和留言，再用支付宝付款。赞助记录和留言会公开。', 'Choose an amount and leave a message on Rinspace, then pay with Alipay. Sponsorship records and messages are public.')}
+        {t('赞助记录和留言会公开。', 'Sponsorship records and messages are public.')}
       </Text>
-      <Action label={t('前往赞助', 'Sponsor on Rinspace')} onPress={() => void openSupportPage(`${siteOrigin}/sponsor`)} />
+      <NativeSponsorForm key={auth.user?.id ?? 'guest'} auth={auth} login={login} />
+      {!auth.user ? <AccountRow label={t('在官网赞助', 'Sponsor on Rinspace')} onPress={() => void openSupportPage(`${siteOrigin}/sponsor`)} web icon="external-link" /> : null}
     </View>
     <Text accessibilityRole="header" style={[styles.heading, { color: palette.text }]}>{t('近期赞助', 'Recent supporters')}</Text>
     {loading && !rows ? <Feedback loading /> : null}
