@@ -461,7 +461,9 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             open_publication('/books/631/read')
             find_control(set(), 'rinspace-native-book-chapter')
             find_control(set(), PUBLISHED_BODY)
-            find_control({'在这里介绍全书主题与阅读路径。'})
+            # Android can omit a WebView's text from UIAutomator even when the
+            # chapter is visible. Capture the body and verify native navigation.
+            find_control({'Bibliography'})
             capture('21-published-book-chapter')
             tap(find_control(set(), HOME_TAB))
             find_control(set(), NATIVE_ARTICLE)
