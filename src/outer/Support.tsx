@@ -114,7 +114,7 @@ export function Sponsor({ auth, login }: { auth: ReturnType<typeof useOuterSessi
     return () => listener.remove();
   }, []);
 
-  return <AccountPage testID="rinspace-sponsor-page" refresh={refresh} loading={loading && Boolean(rows)}>
+  return <AccountPage testID="rinspace-sponsor-page" refresh={refresh} loading={loading && Boolean(rows)} keyboardShouldPersistTaps="handled">
     <View style={[styles.summary, { backgroundColor: palette.surface, borderColor: palette.line }]}>
       <Feather name="heart" size={24} color={palette.accent} />
       <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>{t('支持芥子环', 'Support Rinspace')}</Text>

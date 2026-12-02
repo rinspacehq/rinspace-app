@@ -21,6 +21,11 @@ const presets = [1, 5, 10, 20, 50, 100];
 const storageKey = 'rinspace.sponsor.pending.v1';
 const storage = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 
+async function pendingOrderKey(uid: string) {
+  const accountHash = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, uid);
+  return `${storageKey}.${accountHash}`;
+}
+
 function checkOrder(value: Order, expected?: string) {
   if (!value || !orderPattern.test(value.orderNo) || (expected && expected !== value.orderNo) ||
       !Number.isInteger(value.amountFen) || value.amountFen % 100 !== 0 || value.amountFen < 100 || value.amountFen > 1_000_000 ||
@@ -58,7 +63,7 @@ export function NativeSponsorForm({ auth, login }: { auth: ReturnType<typeof use
   useEffect(() => {
     let active = true;
     if (!uid) return;
-    void SecureStore.getItemAsync(storageKey, storage).then(saved => {
+    void pendingOrderKey(uid).then(key => SecureStore.getItemAsync(key, storage)).then(saved => {
       if (!active || !saved) return;
       const value = JSON.parse(saved) as { uid: string; order: Order };
       if (value.uid === uid) setOrder(checkOrder(value.order));
@@ -69,8 +74,10 @@ export function NativeSponsorForm({ auth, login }: { auth: ReturnType<typeof use
   }, [uid]);
 
   async function updateOrder(next: Order) {
-    if (next.status === 'paid') await SecureStore.deleteItemAsync(storageKey, storage);
-    else await SecureStore.setItemAsync(storageKey, JSON.stringify({ uid, order: next }), storage);
+    if (!uid) return;
+    const key = await pendingOrderKey(uid);
+    if (next.status === 'paid') await SecureStore.deleteItemAsync(key, storage);
+    else await SecureStore.setItemAsync(key, JSON.stringify({ uid, order: next }), storage);
     setOrder(next);
   }
 
