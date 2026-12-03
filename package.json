@@ -1,6 +1,6 @@
 {
   "name": "rinspace-app",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "private": true,
   "license": "AGPL-3.0-only",
   "main": "expo/AppEntry",
@@ -9,7 +9,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test src/navigation.test.ts src/accountDrawerBridge.test.ts src/inner/api.test.ts src/nativeLinks.test.ts src/outer/reading.test.ts src/outer/commentApi.test.ts src/outer/writerHost.test.ts src/outer/qrLogin.test.ts src/updates/releases.test.ts src/shell/navigation.test.ts"
+    "test": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test src/navigation.test.ts src/accountDrawerBridge.test.ts src/inner/api.test.ts src/nativeLinks.test.ts src/outer/reading.test.ts src/outer/account.test.ts src/outer/commentApi.test.ts src/outer/writerHost.test.ts src/outer/qrLogin.test.ts src/updates/releases.test.ts src/shell/navigation.test.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",

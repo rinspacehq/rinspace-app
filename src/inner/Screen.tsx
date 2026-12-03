@@ -28,6 +28,8 @@ export type Routes = {
   AppInfo: undefined;
   RecentArticles: undefined;
   OuterProfile: undefined;
+  OuterProfileEdit: undefined;
+  OuterBookmarks: { folderId: string; title: string } | undefined;
   CreatorCenter: undefined;
   Wallet: undefined;
   Sponsor: undefined;

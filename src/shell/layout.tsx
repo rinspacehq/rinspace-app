@@ -3,11 +3,12 @@ import { useIsFocused } from '@react-navigation/native';
 import { useMemo, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import {
-  Image, Keyboard, Modal, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions,
+  Keyboard, Modal, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t, usePalette } from '../inner/ui';
+import { AccountAvatar } from './AccountAvatar';
 import { drawerSwipe, usesRail } from './navigation';
 import type { RootTab } from './navigation';
 
@@ -125,12 +126,12 @@ export function Pane({ active, children }: { active: boolean; children: ReactNod
   </View>;
 }
 
-export function AccountTrigger({ avatar, open }: { avatar?: string; open: () => void }) {
+export function AccountTrigger({ avatar, name, outer, open }: { avatar?: string; name?: string; outer?: boolean; open: () => void }) {
   const palette = usePalette();
   return <Pressable accessibilityRole="button" accessibilityLabel={t('个人账户', 'Your account')}
     testID="rinspace-account-trigger" onPress={open}
     style={({ pressed }) => [styles.account, { backgroundColor: palette.background, opacity: pressed ? 0.6 : 1 }]}>
-    {avatar ? <Image source={{ uri: avatar }} style={styles.avatar} /> : <Feather name="menu" color={palette.text} size={21} />}
+    <AccountAvatar uri={avatar} name={name} size={34} icon={outer ? 'user' : 'menu'} />
   </Pressable>;
 }
 
@@ -191,7 +192,6 @@ const styles = StyleSheet.create({
   unreadBadge: { position: 'absolute', top: -2, end: -5, paddingHorizontal: 4, minWidth: 15, minHeight: 15,
     alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1 },
   account: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: 34, height: 34, borderRadius: 17 },
   picker: { flexDirection: 'row', minHeight: 44, maxWidth: '47%', alignItems: 'center', gap: 4, paddingHorizontal: 5 },
   overlay: { flex: 1, backgroundColor: '#0a152524' },
   menu: { position: 'absolute', width: 204, maxWidth: '85%', borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', elevation: 4 },

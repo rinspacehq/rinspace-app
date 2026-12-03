@@ -79,10 +79,51 @@ export interface OuterAccountProfile {
   username: string;
   bio?: string;
   avatar?: { custom?: string; gravatar?: string };
+  cover_url?: string;
+  website?: string;
+  location?: string;
+  about_html?: string;
 }
 
 export function outerAccountProfile(token: string, signal: AbortSignal) {
   return request<OuterAccountProfile | null>('/api/user/info', { signal }, token);
+}
+
+export function outerProfileAvatar(profile?: OuterAccountProfile) {
+  for (const value of [profile?.avatar?.custom, profile?.avatar?.gravatar]) {
+    const source = value?.trim();
+    if (!source) continue;
+    if (/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=]+$/i.test(source)) return source;
+    const url = fromSite(source);
+    if (url) return url;
+  }
+}
+
+export function updateOuterProfile(token: string, signal: AbortSignal, current: OuterAccountProfile, changes: {
+  displayName?: string;
+  bio?: string;
+  avatar?: string;
+}) {
+  return request<OuterAccountProfile>('/api/user/info', {
+    method: 'PUT', signal, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      display_name: changes.displayName ?? current.display_name,
+      avatar: { ...current.avatar, custom: changes.avatar ?? current.avatar?.custom },
+      cover_url: current.cover_url,
+      bio: changes.bio ?? current.bio,
+      website: current.website,
+      location: current.location,
+      about_html: current.about_html,
+    }),
+  }, token);
+}
+
+export type CollectionFolder = { id: string; name: string; itemCount: number };
+
+export function outerCollectionFolder(token: string, signal: AbortSignal, folderId?: string) {
+  const query = folderId ? `?${new URLSearchParams({ folderId })}` : '';
+  return request<{ children: CollectionFolder[]; items: { collectionId: string; item: PublicEntry }[] }>(
+    `/api/collection/folders${query}`, { signal }, token);
 }
 
 export async function myContentPage(token: string, page: number, size: number, signal: AbortSignal, filter: {

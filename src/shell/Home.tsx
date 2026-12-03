@@ -15,6 +15,8 @@ import { Action, Feedback, isChinese, t, usePalette } from '../inner/ui';
 import { siteOrigin } from '../navigation';
 import type { useOuterSession } from '../outer/auth';
 import { Browse, BrowseEntrypoints } from '../outer/Browse';
+import { outerProfileAvatar } from '../outer/api';
+import type { OuterAccountProfile } from '../outer/api';
 import { OuterHome } from '../outer/Home';
 import { OuterNotifications } from '../outer/Notifications';
 import { QRLoginScanner } from '../outer/QRLoginScanner';
@@ -30,7 +32,7 @@ const outerSections: { key: OuterSection; text: string }[] = [
   { key: 'books', text: t('书库', 'Library') },
 ];
 
-export function NativeHome({ world, tab, select, section, selectSection, navigation, auth, outer, link, signInOuter, update, posted, publish }: {
+export function NativeHome({ world, tab, select, section, selectSection, navigation, auth, outer, outerProfile, link, signInOuter, update, posted, publish }: {
   world: World;
   tab: RootTab;
   select: (tab: RootTab) => void;
@@ -39,6 +41,7 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
   navigation: StackNav;
   auth: InnerSession;
   outer: ReturnType<typeof useOuterSession>;
+  outerProfile?: OuterAccountProfile;
   link: (url: string) => void;
   signInOuter: () => void;
   update?: AndroidUpdate;
@@ -55,9 +58,10 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
   useEffect(() => {
     if (inner && tab === 'notifications') inbox.refresh();
   }, [inbox.refresh, inner, tab]);
-  const avatar = inner ? secureUrl(account?.avatar_static) : undefined;
+  const avatar = inner ? secureUrl(account?.avatar_static) : outerProfileAvatar(outerProfile);
+  const outerName = outerProfile?.display_name || outer.user?.displayName;
   const openDrawer = useCallback(() => { Keyboard.dismiss(); setDrawer(true); }, []);
-  const leading = <AccountTrigger avatar={avatar} open={openDrawer} />;
+  const leading = <AccountTrigger avatar={avatar} name={inner ? undefined : outerName} outer={!inner} open={openDrawer} />;
 
   useEffect(() => { if (!focused) setDrawer(false); }, [focused]);
 
@@ -88,6 +92,9 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
       case 'bookmarks':
         navigation.push('Bookmarks');
         break;
+      case 'outer-bookmarks':
+        navigation.push('OuterBookmarks');
+        break;
       case 'creator':
         navigation.push('CreatorCenter');
         break;
@@ -111,7 +118,8 @@ export function NativeHome({ world, tab, select, section, selectSection, navigat
   const identity = inner && account
     ? { ...disclosure, name: account.display_name || account.acct, handle: account.username, avatar,
       profilePath: `/@${encodeURIComponent(account.username)}?world=inner` }
-    : !inner && outer.user ? { ...disclosure, name: outer.user.displayName || t('个人账户', 'Your account'), profilePath: '/me' }
+    : !inner && outer.user ? { ...disclosure, name: outerName || t('个人账户', 'Your account'),
+      handle: outerProfile?.username, avatar, profilePath: '/me' }
     : disclosure;
   const showing = (worldTab: RootTab, inInner = inner) => tab === worldTab && inInner === inner;
   const openArticle = (id: string) => navigation.push('Article', { id });

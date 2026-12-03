@@ -1,14 +1,15 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { ComponentProps, ComponentRef } from 'react';
 import {
-  AccessibilityInfo, Alert, Animated, Easing, Image, Modal, Pressable, ScrollView, StatusBar,
+  AccessibilityInfo, Alert, Animated, Easing, Modal, Pressable, ScrollView, StatusBar,
   StyleSheet, Text, View, findNodeHandle, useWindowDimensions,
 } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DrawerAccount } from './accountDrawerBridge';
+import { AccountAvatar } from './shell/AccountAvatar';
 import { drawerDismissal } from './shell/navigation';
 import type { World } from './shell/navigation';
 
@@ -20,7 +21,7 @@ const labels = {
 const light = { panel: '#f5f7fa', text: '#293a4d', secondary: '#526477', accent: '#295575', divider: '#d7e0e8', pressed: '#e4ebf2' };
 const dark = { panel: '#0b1218', text: '#e6edf5', secondary: '#a5b5c5', accent: '#b3d3f2', divider: '#344352', pressed: '#263645' };
 
-type DrawerScreen = 'profile' | 'bookmarks' | 'creator' | 'settings' | 'wallet' | 'sponsor' | 'scan';
+type DrawerScreen = 'profile' | 'bookmarks' | 'outer-bookmarks' | 'creator' | 'settings' | 'wallet' | 'sponsor' | 'scan' | 'recent';
 export type DrawerAction = { type: 'close' | 'sign-out' | 'sign-in' | 'app-info' | 'recent' | DrawerScreen } | { type: 'navigate'; path: string };
 type Guest = Pick<DrawerAccount, 'dark' | 'language'>;
 
@@ -37,7 +38,6 @@ export function AccountDrawer({ account, app, side = 'right', onAction }: { side
   const closing = useRef(false);
   const dragging = useRef(false);
   const reducedMotion = useRef(false);
-  const [avatarFailed, setAvatarFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -90,16 +90,26 @@ export function AccountDrawer({ account, app, side = 'right', onAction }: { side
   });
 
   const signedIn = 'profilePath' in account ? account : undefined;
-  const inner = Boolean(signedIn?.handle);
+  const identityAction: DrawerAction = !signedIn ? { type: 'sign-in' }
+    : app ? { type: 'profile' } : { type: 'navigate', path: signedIn.profilePath };
+  const inner = app ? app.world === 'inner' : Boolean(signedIn?.handle);
+  const outerApp = app?.world === 'outer';
   const links: { label: string; path: string; screen?: DrawerScreen; icon: ComponentProps<typeof Feather>['name'] }[] = [];
   if (signedIn) {
-    links.push({ label: copy.profile, path: signedIn.profilePath, screen: 'profile', icon: 'user' });
+    if (!outerApp) links.push({ label: copy.profile, path: signedIn.profilePath, screen: 'profile', icon: 'user' });
     if (inner) links.push({ label: copy.bookmarks, path: '/bookmarks?world=inner', screen: 'bookmarks', icon: 'bookmark' });
     else if (!app) links.push({ label: copy.wallet, path: '/wallet', icon: 'credit-card' });
     links.push({ label: copy.writing, path: '/creator', screen: 'creator', icon: 'edit-3' });
   }
+  if (outerApp) {
+    if (!signedIn) links.push({ label: copy.writing, path: '/creator', screen: 'creator', icon: 'edit-3' });
+    links.push({ label: copy.bookmarks, path: '/me?tab=collections', screen: 'outer-bookmarks', icon: 'bookmark' },
+      { label: copy.recent, path: '/recent', screen: 'recent', icon: 'clock' });
+  }
   if (app) {
-    links.unshift({ label: account.language === 'zh' ? '扫一扫' : 'Scan QR code', path: '/scan', screen: 'scan', icon: 'maximize' });
+    const scan = { label: account.language === 'zh' ? '扫一扫' : 'Scan QR code', path: '/scan', screen: 'scan', icon: 'maximize' } as const;
+    if (outerApp) links.push(scan);
+    else links.unshift(scan);
     links.push(
       { label: copy.wallet, path: '/wallet', screen: 'wallet', icon: 'credit-card' },
       { label: copy.sponsor, path: '/sponsor', screen: 'sponsor', icon: 'heart' },
@@ -142,22 +152,17 @@ export function AccountDrawer({ account, app, side = 'right', onAction }: { side
                   <Text style={[styles.closeText, { color: theme.accent }]}>{copy.close}</Text>
                 </Pressable>
               </View>
-              <ScrollView>
-                {signedIn && <Pressable accessibilityRole="button" accessibilityLabel={copy.profile}
-                  onPress={() => finish(app ? { type: 'profile' } : { type: 'navigate', path: signedIn.profilePath })}
+              <ScrollView testID={outerApp ? 'rinspace-outer-drawer' : undefined}>
+                {(signedIn || outerApp) && <Pressable accessibilityRole="button" accessibilityLabel={signedIn ? copy.profile : copy.signIn}
+                  testID={outerApp ? 'rinspace-outer-drawer-account' : undefined}
+                  onPress={() => finish(identityAction)}
                   style={[styles.identity, { borderBottomColor: theme.divider }]}>
-                  <View accessible={false} style={[styles.avatar, { backgroundColor: theme.pressed }]}>
-                    {signedIn.avatar && !avatarFailed ? (
-                      <Image source={{ uri: signedIn.avatar }} style={styles.avatarImage} onError={() => setAvatarFailed(true)} />
-                    ) : (
-                      <Text style={[styles.initial, { color: theme.accent }]}>{Array.from(signedIn.name)[0].toUpperCase()}</Text>
-                    )}
-                  </View>
-                  <Text numberOfLines={2} style={[styles.name, { color: theme.text }]}>{signedIn.name}</Text>
-                  {signedIn.handle ? <Text numberOfLines={1} style={[styles.handle, { color: theme.secondary }]}>@{signedIn.handle}</Text> : null}
+                  <AccountAvatar size={56} name={signedIn?.name} uri={signedIn?.avatar} />
+                  <Text numberOfLines={2} style={[styles.name, { color: theme.text }]}>{signedIn?.name || copy.signIn}</Text>
+                  {signedIn?.handle ? <Text numberOfLines={1} style={[styles.handle, { color: theme.secondary }]}>@{signedIn.handle}</Text> : null}
                 </Pressable>}
                 <View style={styles.links}>
-                  {!signedIn && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'sign-in' })} style={styles.link}>
+                  {!signedIn && !outerApp && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'sign-in' })} style={styles.link}>
                     <Text style={[styles.linkText, { color: theme.accent }]}>{copy.signIn}</Text>
                   </Pressable>}
                   {links.map(link => (
@@ -172,18 +177,9 @@ export function AccountDrawer({ account, app, side = 'right', onAction }: { side
                       <Text style={[styles.linkText, styles.linkLabel, { color: theme.text }]}>{link.label}</Text>
                     </Pressable>
                   ))}
-                  {app?.world === 'outer' && !signedIn && <Pressable accessibilityRole="button" testID="rinspace-drawer-creator"
-                    onPress={() => finish({ type: 'creator' })} style={[styles.link, styles.linkRow]}>
-                    <Feather name="edit-3" size={20} color={theme.secondary} />
-                    <Text style={[styles.linkText, { color: theme.text }]}>{copy.writing}</Text>
-                  </Pressable>}
                   {app?.world === 'inner' && <Pressable accessibilityRole="button"
                     onPress={() => finish({ type: 'navigate', path: '/explore?world=inner' })} style={styles.link}>
                     <Text style={[styles.linkText, { color: theme.text }]}>{copy.web}</Text>
-                  </Pressable>}
-                  {app?.world === 'outer' && <Pressable accessibilityRole="button" onPress={() => finish({ type: 'recent' })} style={[styles.link, styles.linkRow]}>
-                    <Feather name="clock" size={20} color={theme.secondary} />
-                    <Text style={[styles.linkText, { color: theme.text }]}>{copy.recent}</Text>
                   </Pressable>}
                   {app && !signedIn && <Pressable accessibilityRole="button" testID="rinspace-drawer-settings" onPress={() => finish({ type: 'settings' })} style={[styles.link, styles.linkRow]}>
                     <Feather name="settings" size={20} color={theme.secondary} />
@@ -228,9 +224,6 @@ const styles = StyleSheet.create({
   close: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 10 },
   closeText: { fontSize: 15, fontWeight: '500' },
   identity: { marginHorizontal: 22, paddingTop: 17, paddingBottom: 20, borderBottomWidth: StyleSheet.hairlineWidth },
-  avatar: { width: 56, height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  avatarImage: { width: '100%', height: '100%' },
-  initial: { fontSize: 23, fontWeight: '600' },
   name: { marginTop: 12, fontSize: 22, fontWeight: '700' },
   handle: { marginTop: 3, fontSize: 14 },
   links: { paddingVertical: 10, paddingHorizontal: 10 },
