@@ -41,14 +41,16 @@ export function AccountPage({ children, testID, refresh, loading = false }: {
   </SafeAreaView>;
 }
 
-export function AccountSettings({ world, token, openAbout, openWeb }: {
+export function AccountSettings({ world, token, openAbout, openWeb, openProfile }: {
   world: World;
   token?: string;
   openAbout: () => void;
   openWeb: (path: string) => void;
+  openProfile: () => void;
 }) {
   const palette = usePalette();
   return <AccountPage testID="rinspace-account-settings">
+    {world === 'outer' && <AccountRow label={t('个人资料', 'Profile')} icon="user" onPress={openProfile} testID="rinspace-settings-profile" />}
     {world === 'inner' && token && <View style={[styles.notifications, { backgroundColor: palette.surface }]}>
       <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>{t('里世界通知', 'Inner-world notifications')}</Text>
       <ReplyNotificationSettings token={token} />
@@ -60,7 +62,7 @@ export function AccountSettings({ world, token, openAbout, openWeb }: {
         icon="info" onPress={openAbout} testID="rinspace-settings-about" />
     </View>
     <View style={styles.group}>
-      <AccountRow label={t('网站账号设置', 'Web account settings')} web icon="shield"
+      <AccountRow label={world === 'outer' ? t('账号与安全', 'Account and security') : t('网站账号设置', 'Web account settings')} web icon="shield"
         onPress={() => openWeb(world === 'inner' ? '/settings/preferences/appearance?world=inner' : '/settings')} />
     </View>
   </AccountPage>;

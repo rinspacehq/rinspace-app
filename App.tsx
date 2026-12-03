@@ -36,6 +36,10 @@ import { nativeTarget } from './src/nativeLinks';
 import type { NativeTarget } from './src/nativeLinks';
 import { Graph } from './src/outer/Graph';
 import { OuterAccount } from './src/outer/Account';
+import { contentUrl } from './src/outer/api';
+import { OuterBookmarks } from './src/outer/Bookmarks';
+import { EditOuterProfile } from './src/outer/EditProfile';
+import { useOuterProfile } from './src/outer/useProfile';
 import { Browse } from './src/outer/Browse';
 import { RecentArticles } from './src/outer/RecentArticles';
 import { Sponsor, Wallet, openSupportPage } from './src/outer/Support';
@@ -174,6 +178,7 @@ const worldKey = '@rinspace/current-world';
 function Navigation() {
   const palette = usePalette();
   const outer = useOuterSession();
+  const outerIdentity = useOuterProfile(outer.user?.id, outer.token);
   const inner = useInnerSession(outer);
   async function signOutAccount() {
     if (!outer.getSessionId()) return inner.signOut();
@@ -411,6 +416,7 @@ function Navigation() {
         <Stack.Screen name="Inner" options={{ headerShown: false }}>
           {({ navigation }) => world ? <NativeHome world={world} tab={tab} select={selectRootTab}
             section={section} selectSection={selectSection} auth={auth} outer={account} navigation={navigation}
+            outerProfile={outerIdentity.profile}
             link={url => openLink(navigation, url)} signInOuter={outer.signIn}
             update={updates.available} posted={currentPost} publish={() => publish(navigation)} /> : <Feedback loading />}
         </Stack.Screen>
@@ -424,18 +430,34 @@ function Navigation() {
         <Stack.Screen name="Sponsor" component={Sponsor} options={{ title: t('赞助', 'Sponsor') }} />
         <Stack.Screen name="AppSettings" options={{ title: t('设置', 'Settings') }}>
           {({ navigation, route }) => <AccountSettings world={route.params.world} token={auth.session?.token}
+            openProfile={() => navigation.push(outerIdentity.profile ? 'OuterProfileEdit' : 'OuterProfile')}
             openAbout={() => navigation.push('AppInfo')} openWeb={url => navigation.push('Web', { url })} />}
         </Stack.Screen>
         <Stack.Screen name="OuterProfile" options={{ title: t('个人主页', 'Profile') }}>
           {({ navigation }) => <OuterAccount key={outer.user?.id ?? 'guest'} view="profile" accountId={outer.user?.id}
-            token={outer.token} name={outer.user?.displayName} signIn={outer.signIn}
+            token={outer.token} name={outer.user?.displayName} signIn={outer.signIn} identity={outerIdentity}
             open={item => navigation.push('Article', { id: item.id })} openEditor={id => navigation.push('MarkdownPublish', { id })}
+            openEdit={() => navigation.push('OuterProfileEdit')} openBookmarks={() => navigation.push('OuterBookmarks')}
             openCreator={() => navigation.push('CreatorCenter')} openWeb={url => navigation.push('Web', { url })} />}
+        </Stack.Screen>
+        <Stack.Screen name="OuterProfileEdit" options={{ title: t('编辑资料', 'Edit profile') }}>
+          {({ navigation }) => outerIdentity.profile && <EditOuterProfile key={outerIdentity.profile.id}
+            profile={outerIdentity.profile} getToken={outer.getToken} saved={profile => {
+              outerIdentity.accept(profile);
+              navigation.goBack();
+            }} />}
+        </Stack.Screen>
+        <Stack.Screen name="OuterBookmarks" options={({ route }) => ({ title: route.params?.title || t('收藏', 'Bookmarks') })}>
+          {({ navigation, route }) => <OuterBookmarks key={`${outer.user?.id ?? 'guest'}:${route.params?.folderId ?? ''}`}
+            token={outer.token} folderId={route.params?.folderId} signIn={outer.signIn}
+            openFolder={folder => navigation.push('OuterBookmarks', { folderId: folder.id, title: folder.name })}
+            open={entry => openLink(navigation, contentUrl(entry))} />}
         </Stack.Screen>
         <Stack.Screen name="CreatorCenter" options={{ title: t('创作中心', 'Creator center') }}>
           {({ navigation }) => <OuterAccount key={outer.user?.id ?? 'guest'} view="creator" accountId={outer.user?.id}
-            token={outer.token} name={outer.user?.displayName} signIn={outer.signIn}
+            token={outer.token} name={outer.user?.displayName} signIn={outer.signIn} identity={outerIdentity}
             open={item => navigation.push('Article', { id: item.id })} openEditor={id => navigation.push('MarkdownPublish', { id })}
+            openEdit={() => navigation.push('OuterProfileEdit')} openBookmarks={() => navigation.push('OuterBookmarks')}
             openCreator={() => navigation.push('CreatorCenter')} openWeb={url => navigation.push('Web', { url })} />}
         </Stack.Screen>
         <Stack.Screen name="Article" options={{ title: t('阅读', 'Read') }}>

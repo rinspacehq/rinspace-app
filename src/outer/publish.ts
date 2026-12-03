@@ -14,11 +14,11 @@ function replacePhoto(markdown: string, uri: string, url: string) {
   return markdown.replaceAll(`](${uri})`, `](${url})`);
 }
 
-async function upload(path: string, name: string, type: string, source: 'post' | 'post_attachment', token: string) {
+export async function uploadOuterFile(path: string, name: string, type: string, source: 'post' | 'post_attachment' | 'avatar', token: string, signal?: AbortSignal) {
   const body = new FormData();
   body.append('source', source);
   body.append('file', { uri: path, name, type } as unknown as Blob);
-  const location = await request<string>('/api/file', { method: 'POST', body }, token);
+  const location = await request<string>('/api/file', { method: 'POST', body, signal }, token);
   const url = typeof location === 'string' ? fromSite(location) : undefined;
   if (!url) throw new Error('Invalid upload response');
   return url;
@@ -58,7 +58,7 @@ export async function publishArticle(
     if (signal.aborted) throw new Error('Submission canceled');
     if (!source.includes(`](${photo.path})`)) continue;
     progress(`upload:${index + 1}/${draft.photos.length}`);
-    source = replacePhoto(source, photo.path, await upload(photo.path, photo.name, photo.type, 'post', token));
+    source = replacePhoto(source, photo.path, await uploadOuterFile(photo.path, photo.name, photo.type, 'post', token, signal));
   }
   const sourceFile = new File(Paths.cache, `article-${draft.operationId}.md`);
   sourceFile.write(source);
@@ -66,7 +66,7 @@ export async function publishArticle(
     const renderJobId = await render(source, draft.title.trim(), project?.slug ?? '', token, progress, signal);
     progress('publishing');
     const hash = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, source);
-    const url = await upload(sourceFile.uri, 'article.md', 'text/markdown', 'post_attachment', token);
+    const url = await uploadOuterFile(sourceFile.uri, 'article.md', 'text/markdown', 'post_attachment', token, signal);
     const markdownSource = { filename: 'article.md', mime: 'text/markdown', bytes: sourceFile.size, sha256: hash, url };
     const body = `[[RIN_MARKDOWN_SOURCE]]\n${source}\n[[/RIN_MARKDOWN_SOURCE]]\n\n[[RIN_MARKDOWN_FILE]]\n${JSON.stringify(markdownSource)}\n[[/RIN_MARKDOWN_FILE]]`;
     const prepared = {
