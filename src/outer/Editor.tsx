@@ -18,9 +18,9 @@ import type { ArticleDraft, PreparedArticle } from './publish';
 const draftDirectory = new Directory(Paths.document, 'rinspace-article-drafts');
 const draftKey = (author: string, id = 'new') => `@rinspace/native-article:${author}:${id}`;
 
-export async function hasLegacyArticleDraft(owner: string) {
+export async function hasLegacyArticleDraft(owner: string, id?: string) {
   try {
-    const raw = await AsyncStorage.getItem(draftKey(owner));
+    const raw = await AsyncStorage.getItem(draftKey(owner, id));
     if (!raw) return false;
     const draft = JSON.parse(raw) as ArticleDraft;
     return !draft.publishedId && Boolean(draft.title || draft.markdown || draft.tags || draft.photos?.length);

@@ -53,8 +53,10 @@ import type { OuterSection, RootTab, World } from './src/shell/navigation';
 import { Article } from './src/outer/Article';
 import { BookReader } from './src/outer/Book';
 import { Comments } from './src/outer/Comments';
-import { ArticleEditor } from './src/outer/Editor';
-import { MarkdownPublisher } from './src/outer/MarkdownPublisher';
+import { ArticleEditor, hasLegacyArticleDraft } from './src/outer/Editor';
+import { ChooseWriting } from './src/outer/ChooseWriting';
+import { Writing, useEditorLogout } from './src/outer/Writing';
+import type { WritingTarget } from './src/outer/writing';
 import { useOuterSession } from './src/outer/auth';
 import { AccountLogin } from './src/outer/AccountLogin';
 import { Feedback, t, usePalette } from './src/inner/ui';
@@ -180,9 +182,15 @@ function Navigation() {
   const outer = useOuterSession();
   const outerIdentity = useOuterProfile(outer.user?.id, outer.token);
   const inner = useInnerSession(outer);
+  const editorLogout = useEditorLogout();
   async function signOutAccount() {
     if (!outer.getSessionId()) return inner.signOut();
-    if (inner.busy || !await outer.signOut()) return false;
+    if (inner.busy) return false;
+    if (outer.user && !await editorLogout.end(outer.user.id)) {
+      Alert.alert(t('写作会话暂时无法退出，请重试', 'Could not sign out of the editor. Please try again.'));
+      return false;
+    }
+    if (!await outer.signOut()) return false;
     return inner.signOut(true);
   }
   const primarySid = outer.getSessionId();
@@ -353,7 +361,19 @@ function Navigation() {
       const open = () => navigation.push('Compose');
       if (auth.session) open();
       else signIn(auth, open);
-    } else navigation.push('MarkdownPublish');
+    } else void openWriting(navigation);
+  }
+
+  async function openWriting(navigation: Pick<StackNav, 'push'>, target?: WritingTarget) {
+    if (!await outer.signIn()) return;
+    const actor = outer.user?.id;
+    if (target?.kind === 'article' && actor && await hasLegacyArticleDraft(actor, target.id)) {
+      Alert.alert(t('本机还有旧版草稿', 'Earlier draft on this device'), undefined, [
+        { text: t('恢复旧稿', 'Recover draft'), onPress: () => navigation.push('ArticleEditor', { id: target.id, legacyOwner: actor }) },
+        { text: t('打开 TeXlyre', 'Open TeXlyre'), onPress: () => navigation.push('Writing', { target }) },
+      ]);
+    } else if (target) navigation.push('Writing', { target });
+    else navigation.push('ChooseWriting');
   }
 
   function openReply(status: Status) {
@@ -400,6 +420,7 @@ function Navigation() {
       pendingLink.current = undefined;
       if (next) openTarget(next);
     }}>
+      {editorLogout.browser}
       {outer.loginOpen && <AccountLogin completeLogin={outer.completeLogin} close={outer.closeLogin} />}
       <StatusBar style={palette.dark ? 'light' : 'dark'} />
       <PostChangesProvider account={auth.session?.account.id}>
@@ -436,7 +457,7 @@ function Navigation() {
         <Stack.Screen name="OuterProfile" options={{ title: t('个人主页', 'Profile') }}>
           {({ navigation }) => <OuterAccount key={outer.user?.id ?? 'guest'} view="profile" accountId={outer.user?.id}
             token={outer.token} name={outer.user?.displayName} signIn={outer.signIn} identity={outerIdentity}
-            open={item => navigation.push('Article', { id: item.id })} openEditor={id => navigation.push('MarkdownPublish', { id })}
+            open={item => navigation.push('Article', { id: item.id })} openEditor={target => void openWriting(navigation, target)}
             openEdit={() => navigation.push('OuterProfileEdit')} openBookmarks={() => navigation.push('OuterBookmarks')}
             openCreator={() => navigation.push('CreatorCenter')} openWeb={url => navigation.push('Web', { url })} />}
         </Stack.Screen>
@@ -456,13 +477,13 @@ function Navigation() {
         <Stack.Screen name="CreatorCenter" options={{ title: t('创作中心', 'Creator center') }}>
           {({ navigation }) => <OuterAccount key={outer.user?.id ?? 'guest'} view="creator" accountId={outer.user?.id}
             token={outer.token} name={outer.user?.displayName} signIn={outer.signIn} identity={outerIdentity}
-            open={item => navigation.push('Article', { id: item.id })} openEditor={id => navigation.push('MarkdownPublish', { id })}
+            open={item => navigation.push('Article', { id: item.id })} openEditor={target => void openWriting(navigation, target)}
             openEdit={() => navigation.push('OuterProfileEdit')} openBookmarks={() => navigation.push('OuterBookmarks')}
             openCreator={() => navigation.push('CreatorCenter')} openWeb={url => navigation.push('Web', { url })} />}
         </Stack.Screen>
         <Stack.Screen name="Article" options={{ title: t('阅读', 'Read') }}>
           {({ navigation, route }) => <Article navigation={navigation} id={route.params.id} accountId={outer.user?.id}
-            edit={id => navigation.push('ArticleEditor', { id })} onLink={url => openLink(navigation, url)}
+            edit={target => void openWriting(navigation, target)} onLink={url => openLink(navigation, url)}
             openOriginal={url => navigation.push('Web', { url })}
             openTag={(tagId, title) => navigation.push('Browse', { kind: 'tag', tagId, title })} />}
         </Stack.Screen>
@@ -474,8 +495,11 @@ function Navigation() {
           {({ navigation, route }) => <BookReader key={route.params.id} navigation={navigation} id={route.params.id}
             chapter={route.params.chapter} onLink={url => openLink(navigation, url)} />}
         </Stack.Screen>
-        <Stack.Screen name="MarkdownPublish" options={{ title: t('写文章', 'Write article') }}>
-          {({ navigation, route }) => <MarkdownPublisher navigation={navigation} accountId={outer.user?.id} id={route.params?.id} />}
+        <Stack.Screen name="ChooseWriting" options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }}>
+          {({ navigation }) => <ChooseWriting navigation={navigation} auth={outer} />}
+        </Stack.Screen>
+        <Stack.Screen name="Writing" options={{ headerShown: false }}>
+          {({ navigation, route }) => <Writing navigation={navigation} auth={outer} params={route.params} />}
         </Stack.Screen>
         <Stack.Screen name="ArticleEditor" options={{ title: t('写文章', 'Write article') }}>
           {({ navigation, route }) => <ArticleEditor auth={outer} id={route.params?.id} legacyOwner={route.params?.legacyOwner} open={id => navigation.replace('Article', { id })} onLink={url => openLink(navigation, url)} />}

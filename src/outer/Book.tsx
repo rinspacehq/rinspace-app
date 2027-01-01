@@ -15,6 +15,8 @@ import type { BookChapter, BookPage, BookReview, PublicDocument } from './api';
 import { ArticleBody, markdownPreview } from './ArticleBody';
 import type { BodyPositions } from './ArticleBody';
 import { Byline, PublicationLink, Taxonomy } from './PublicationHeader';
+import { writingTarget, uploadedBookDetails } from './writing';
+import type { WritingTarget } from './writing';
 import type { OpenTag } from './PublicationHeader';
 import { articleOutline } from './reading';
 
@@ -41,13 +43,16 @@ function ChapterRows({ chapters, open, current }: {
   </Pressable>)}</>;
 }
 
-export function BookDetail({ doc, open, openComments, openTag, onLink, openOriginal, loading, refresh, savedCopy }: {
+export function BookDetail({ doc, accountId, edit, open, openComments, openTag, onLink, openOriginal, loading, refresh, savedCopy }: {
+  accountId?: string; edit: (target: WritingTarget) => void;
   doc: PublicDocument; open: (chapter?: string) => void; openComments: () => void; openTag: OpenTag;
   onLink: (url: string) => void; openOriginal: (url: string) => void;
   loading: boolean; refresh: () => void; savedCopy: boolean;
 }) {
   const palette = usePalette();
   const book = doc.book;
+  const target = writingTarget(doc, accountId);
+  const metadata = uploadedBookDetails(doc, accountId);
   const [chapterList, setChapterList] = useState<BookChapter[]>();
   const [reviewData, setReviewData] = useState<{ items: BookReview[]; rating: NonNullable<PublicDocument['bookRating']> }>();
   const [reviewError, setReviewError] = useState(false);
@@ -105,6 +110,8 @@ export function BookDetail({ doc, open, openComments, openTag, onLink, openOrigi
     <View style={styles.page}>
       <View style={[styles.card, card]}>
         <Taxonomy doc={doc} openTag={openTag}>
+          {target && <IconButton name="edit-2" label={t('编辑书籍', 'Edit book')} onPress={() => edit(target)} />}
+          {metadata && <IconButton name="edit-2" label={t('编辑资料', 'Edit details')} onPress={() => openOriginal(metadata)} />}
           <IconButton name="share" label={t('分享', 'Share')} onPress={() => {
             void Share.share({ message: `${title}\n${contentUrl(doc)}` }).catch(() => undefined);
           }} />

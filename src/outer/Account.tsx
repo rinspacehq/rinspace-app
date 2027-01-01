@@ -1,3 +1,6 @@
+import { useFocusEffect } from '@react-navigation/native';
+import { writingTarget } from './writing';
+import type { WritingTarget } from './writing';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Action, Feedback, t, usePalette } from '../inner/ui';
@@ -23,7 +26,7 @@ export function OuterAccount({ view, token, accountId, name, identity, signIn, o
   identity: ReturnType<typeof useOuterProfile>;
   signIn: () => void;
   open: (item: PublicEntry) => void;
-  openEditor: (id?: string) => void;
+  openEditor: (target?: WritingTarget) => void;
   openCreator: () => void;
   openWeb: (path: string) => void;
   openEdit: () => void;
@@ -65,13 +68,13 @@ export function OuterAccount({ view, token, accountId, name, identity, signIn, o
     }
   }, [creator, token, type, username]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     setItems([]);
     setPage(0);
     setMore(false);
     void load(1);
     return () => operation.current?.abort();
-  }, [load]);
+  }, [load]));
 
   const displayName = profile?.display_name || name;
   const bio = profile?.bio ? postSnippet(profile.bio) : '';
@@ -84,7 +87,7 @@ export function OuterAccount({ view, token, accountId, name, identity, signIn, o
       {profile?.username && <Text style={{ color: palette.secondary }}>@{profile.username}</Text>}
       {!!bio && <Text style={[styles.bio, { color: palette.text }]}>{bio}</Text>}
     </View>}
-    {creator && <AccountRow label={t('写文章', 'Write article')} icon="edit-3" onPress={() => openEditor()} testID="rinspace-creator-write" />}
+    {creator && <AccountRow label={t('写文章或书籍', 'Write an article or book')} icon="edit-3" onPress={() => openEditor()} testID="rinspace-creator-write" />}
     {!token && <View>
       <Feedback message={t('登录表世界账户后查看', 'Sign in with your outer-world account to continue')} />
       <Action label={t('登录', 'Sign in')} onPress={signIn} />
@@ -93,13 +96,13 @@ export function OuterAccount({ view, token, accountId, name, identity, signIn, o
       <FeedTabs tabs={categories} selected={type} onSelect={setType} />
       {items.map(item => {
         const published = item.status === 'published';
-        const editable = item.type === 'blog' && item.editor === 'markdown';
+        const editable = writingTarget(item, accountId);
         return <AccountRow key={item.id} label={item.book?.bookTitle || item.title}
           detail={published ? t('已发布', 'Published') : item.status === 'draft' ? t('草稿', 'Draft') : undefined}
           icon={item.type === 'book' ? 'book-open' : 'file-text'} web={!published && !editable}
           onPress={() => {
             if (published) open(item);
-            else if (editable) openEditor(item.id);
+            else if (editable) openEditor(editable);
             else openWeb('/creator?view=content');
           }} />;
       })}
