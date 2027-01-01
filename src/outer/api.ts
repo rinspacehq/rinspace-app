@@ -2,6 +2,8 @@ import { request } from '../inner/api.ts';
 import { siteOrigin } from '../navigation.ts';
 
 export interface PublicEntry {
+  authoringState?: string;
+  publishStatus?: string;
   id: string;
   type: string;
   title: string;

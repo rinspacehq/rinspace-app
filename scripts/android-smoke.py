@@ -26,11 +26,7 @@ ABOUT = {'关于 App', 'About the app'}
 CHECK_UPDATES = {'检查更新', 'Check for updates'}
 RECENT = {'最近阅读', 'Recently read'}
 ARTICLE = {'阅读', 'Read'}
-EDITOR = {'写文章', 'Write article'}
 PUBLISH_TAB = 'rinspace-tab-publish'
-WRITER_SIGN_IN = {'登录后写文章', 'Sign in to write an article'}
-SIGN_IN_OR_REGISTER = {'登录 / 注册', 'Sign in or register'}
-PHONE_NUMBER = {'手机号', '手机号码', 'Phone number'}
 NATIVE_ARTICLE = 'rinspace-outer-content-'
 ARTICLE_BODY = 'rinspace-native-article-body'
 PUBLISHED_BODY = 'rinspace-published-body'
@@ -423,12 +419,9 @@ def main(apk, check_network_retry, check_native_inner, check_native_outer):
             tap(find_control(set(), 'rinspace-tab-search'))
             find_control(SEARCH_FIELD)
             tap(find_control(set(), PUBLISH_TAB))
-            find_control(EDITOR)
-            find_control(WRITER_SIGN_IN, retry_network=True)
-            capture('26-markdown-publisher')
-            tap(find_control(SIGN_IN_OR_REGISTER))
-            find_control(PHONE_NUMBER, timeout=45)
-            capture('27-markdown-publisher-sign-in')
+            find_control(NATIVE_SIGN_IN, timeout=30)
+            find_control(set(), 'rinspace-login-phone', timeout=45)
+            capture('26-texlyre-native-sign-in')
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             try:
                 find_control(SEARCH_FIELD, timeout=10)

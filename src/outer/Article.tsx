@@ -1,3 +1,5 @@
+import { writingTarget } from './writing';
+import type { WritingTarget } from './writing';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ComponentRef } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
@@ -22,7 +24,7 @@ import type { Heading, ReadingPosition } from './reading';
 
 export function Article({ id, navigation, onLink, accountId, edit, openOriginal, openTag }: {
   id: string; navigation: StackNav; onLink: (url: string) => void; openOriginal: (url: string) => void;
-  accountId?: string; edit: (id: string) => void; openTag: OpenTag;
+  accountId?: string; edit: (target: WritingTarget) => void; openTag: OpenTag;
 }) {
   const [doc, setDoc] = useState<PublicDocument>();
   const [attempt, setAttempt] = useState(0);
@@ -30,7 +32,7 @@ export function Article({ id, navigation, onLink, accountId, edit, openOriginal,
   const [error, setError] = useState<number>();
   const cacheKey = `public-article:${id}`;
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     const abort = new AbortController();
     setLoading(true);
     setError(undefined);
@@ -58,7 +60,7 @@ export function Article({ id, navigation, onLink, accountId, edit, openOriginal,
       }
     })();
     return () => abort.abort();
-  }, [attempt, cacheKey, id]);
+  }, [attempt, cacheKey, id]));
 
   useEffect(() => { if (doc) recordRecentArticle(doc); }, [doc]);
   useLayoutEffect(() => {
@@ -69,7 +71,7 @@ export function Article({ id, navigation, onLink, accountId, edit, openOriginal,
   if (!doc) return <Feedback loading={loading} message={loading ? undefined : error === 404 ? t('找不到这篇内容', 'Content unavailable') : t('暂时无法打开内容', 'Couldn’t open content')}
     retry={!loading && error !== 404 ? retry : undefined} />;
 
-  if (doc.type === 'book') return <BookDetail key={doc.id} doc={doc} onLink={onLink} openTag={openTag} openOriginal={openOriginal}
+  if (doc.type === 'book') return <BookDetail key={doc.id} doc={doc} accountId={accountId} edit={edit} onLink={onLink} openTag={openTag} openOriginal={openOriginal}
     openComments={() => navigation.push('Comments', { id: doc.id, kind: 'book', title: doc.title, authorUid: doc.authorUid })}
     open={chapter => navigation.push('BookReader', { id: doc.id, chapter })} loading={loading} refresh={retry} savedCopy={error !== undefined} />;
 
@@ -86,9 +88,10 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
   retry: () => void;
   onLink: (url: string) => void;
   accountId?: string;
-  edit: (id: string) => void;
+  edit: (target: WritingTarget) => void;
   openTag: OpenTag;
 }) {
+  const target = writingTarget(doc, accountId);
   const palette = usePalette();
   const [directory, setDirectory] = useState(false);
   const [failedCover, setFailedCover] = useState<string>();
@@ -225,8 +228,7 @@ function ArticleReader({ doc, navigation, loading, savedCopy, retry, onLink, acc
       style={{ backgroundColor: palette.background }} contentContainerStyle={styles.container}>
       <View style={[styles.page, { backgroundColor: palette.surface, borderColor: palette.line }]}>
         <Taxonomy doc={doc} openTag={openTag}>
-          {accountId && accountId === doc.authorUid && doc.editor === 'markdown' &&
-            <IconButton name="edit-2" label={t('编辑文章', 'Edit article')} onPress={() => edit(doc.id)} />}
+          {target && <IconButton name="edit-2" label={t('编辑文章', 'Edit article')} onPress={() => edit(target)} />}
           <IconButton name="share" label={t('分享', 'Share')} onPress={() => {
             void Share.share({ message: `${doc.title}\n${contentUrl(doc)}` }).catch(() => undefined);
           }} />

@@ -1,3 +1,4 @@
+import type { WritingTarget, WritingChoice } from '../outer/writing';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useContext, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -20,7 +21,8 @@ export type Routes = {
   Comments: CommentTarget & { title: string; authorUid?: string };
   BookReader: { id: string; chapter?: string };
   ArticleEditor: { id?: string; legacyOwner?: string } | undefined;
-  MarkdownPublish: { id?: string } | undefined;
+  ChooseWriting: undefined;
+  Writing: { target: WritingTarget; choice?: never } | { choice: WritingChoice; target?: never };
   Bookmarks: undefined;
   Profile: { acct: string };
   AccountConnections: { id: string; acct: string; kind: AccountConnection };
